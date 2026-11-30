@@ -1,0 +1,60 @@
+Fund,Fund Name,Department,Function,Description,Object Code,FY2024 Actual,FY2025 Actual,FY2025 Budget,FY2026 Budget,FY2027 Budget
+010,General Fund,Select Board,General Government,Select Board Stipends,5110,12500,12817,13200,13600,14100
+010,General Fund,Select Board,General Government,Legal Services,5300,68000,68115,70500,74200,77400
+010,General Fund,Select Board,General Government,Advertising,5340,2400,2449,2500,2600,2700
+010,General Fund,Town Manager,General Government,Town Manager Salary,5110,158000,159689,163000,172000,179600
+010,General Fund,Town Manager,General Government,Administrative Staff Wages,5110,121000,123875,128100,133800,137600
+010,General Fund,Town Manager,General Government,Office Supplies,5420,4800,4785,4900,5100,5300
+010,General Fund,Town Manager,General Government,Professional Development,5710,6200,6090,6400,6600,6800
+010,General Fund,Finance Department,General Government,Finance Director Salary,5110,112000,109407,116100,121800,126000
+010,General Fund,Finance Department,General Government,Treasurer/Collector Wages,5110,141000,140058,146200,151500,157100
+010,General Fund,Finance Department,General Government,Annual Audit,5300,42000,43202,43900,46200,48600
+010,General Fund,Finance Department,General Government,Software Licensing,5380,38500,38956,39800,40800,42600
+010,General Fund,Town Clerk,General Government,Town Clerk Salary,5110,78000,80970,82400,84800,86800
+010,General Fund,Town Clerk,General Government,Elections & Registration,5190,21000,21425,22200,22700,23400
+010,General Fund,Assessors,General Government,Assessor Wages,5110,96000,95029,98900,103200,107000
+010,General Fund,Assessors,General Government,Revaluation Services,5300,31000,31282,32000,32900,33600
+010,General Fund,Police Department,Public Safety,Chief Salary,5110,152000,149625,159100,166100,169800
+010,General Fund,Police Department,Public Safety,Patrol Officer Salaries,5110,1640000,1665375,1716300,1805400,1896500
+010,General Fund,Police Department,Public Safety,Overtime,5130,214000,249842,220500,228100,235000
+010,General Fund,Police Department,Public Safety,Cruiser Maintenance,5240,46000,45928,47600,49400,51700
+010,General Fund,Police Department,Public Safety,Uniforms & Equipment,5580,38000,37613,39700,41200,43100
+010,General Fund,Fire Department,Public Safety,Chief Salary,5110,146000,146819,151300,156600,161100
+010,General Fund,Fire Department,Public Safety,Firefighter/EMT Salaries,5110,1420000,1402525,1490700,1567000,1625200
+010,General Fund,Fire Department,Public Safety,Call Firefighter Stipends,5120,88000,90430,91600,95100,99900
+010,General Fund,Fire Department,Public Safety,Overtime,5130,176000,203115,182400,190800,200100
+010,General Fund,Fire Department,Public Safety,Apparatus Maintenance,5240,52000,51197,54000,55300,58200
+010,General Fund,Building Inspection,Public Safety,Building Commissioner Salary,5110,98000,102245,103400,105700,109600
+010,General Fund,Building Inspection,Public Safety,Inspector Wages,5110,74000,73136,77400,80700,83700
+010,General Fund,Alder Brook Public Schools,Education,Teacher Salaries,5110,11800000,11849663,12400700,12670300,13305800
+010,General Fund,Alder Brook Public Schools,Education,Paraprofessional Wages,5110,1950000,2032788,2043700,2107400,2222600
+010,General Fund,Alder Brook Public Schools,Education,Special Education Tuition,5320,2350000,2303860,2432800,2556300,2655800
+010,General Fund,Alder Brook Public Schools,Education,Transportation,5330,1180000,1157950,1220000,1257300,1325500
+010,General Fund,Alder Brook Public Schools,Education,Instructional Supplies,5510,420000,431023,431600,446300,460500
+010,General Fund,Regional Vocational Assessment,Education,Vocational School Assessment,5690,1020000,1029994,1068600,1110800,1151300
+010,General Fund,Highway Department,Public Works,Highway Wages,5110,610000,619793,632000,666200,702200
+010,General Fund,Highway Department,Public Works,Road Materials,5530,165000,167440,171500,175900,180400
+010,General Fund,Highway Department,Public Works,Vehicle Fuel,5480,98000,97343,102300,105000,108600
+010,General Fund,Snow & Ice,Public Works,Snow & Ice Overtime,5130,96000,119397,100500,104200,109700
+010,General Fund,Snow & Ice,Public Works,Salt & Sand,5530,184000,226024,190800,197500,206200
+010,General Fund,Facilities,Public Works,Custodial Wages,5110,284000,279539,294000,307600,320700
+010,General Fund,Facilities,Public Works,Utilities - Electricity,5210,236000,235070,249500,257700,268700
+010,General Fund,Facilities,Public Works,Building Repairs,5240,118000,118673,123200,127500,131000
+010,General Fund,Council on Aging,Human Services,Director Salary,5110,72000,72647,75100,79400,82500
+010,General Fund,Council on Aging,Human Services,Senior Van Driver Wages,5110,48000,48605,49400,51500,52900
+010,General Fund,Council on Aging,Human Services,Program Supplies,5420,9500,9346,9800,10300,10700
+010,General Fund,Veterans Services,Human Services,Veterans Benefits (Ch. 115),5770,84000,85817,86500,91100,94100
+010,General Fund,Public Library,Culture & Recreation,Library Director Salary,5110,86000,90365,90500,95900,98300
+010,General Fund,Public Library,Culture & Recreation,Library Staff Wages,5110,214000,214380,222400,230600,237500
+010,General Fund,Public Library,Culture & Recreation,Books & Materials,5510,62000,62587,63900,66600,68400
+010,General Fund,Recreation,Culture & Recreation,Summer Program Wages,5120,68000,67221,70100,73900,77400
+010,General Fund,Recreation,Culture & Recreation,Field Maintenance,5240,41000,40396,42300,43700,44800
+010,General Fund,Debt Service,Debt Service,Long-Term Principal,5910,1380000,1389008,1450900,1495600,1555000
+010,General Fund,Debt Service,Debt Service,Long-Term Interest,5915,412000,410924,424000,444200,456900
+010,General Fund,Employee Benefits,Fixed Costs,Health Insurance,5170,3150000,3151359,3274300,3370000,3524500
+010,General Fund,Employee Benefits,Fixed Costs,County Retirement Assessment,5175,1720000,1730349,1767900,1812900,1857700
+010,General Fund,Employee Benefits,Fixed Costs,Medicare Tax,5178,268000,267648,278900,290700,303600
+010,General Fund,Employee Benefits,Fixed Costs,Property & Liability Insurance,5740,312000,319476,330200,344600,356700
+600,Sewer Enterprise Fund,Sewer Enterprise,Public Works,Sewer Operations Wages,5110,286000,290766,300500,306700,313600
+600,Sewer Enterprise Fund,Sewer Enterprise,Public Works,Treatment Plant Chemicals,5530,74000,74681,76500,78900,81500
+600,Sewer Enterprise Fund,Sewer Enterprise,Public Works,Sewer Debt Service,5910,210000,212832,220200,226500,233400

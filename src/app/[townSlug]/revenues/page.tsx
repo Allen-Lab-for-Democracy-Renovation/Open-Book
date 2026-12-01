@@ -45,7 +45,7 @@ export default async function RevenuesPage({
     }
   }
 
-  const { currentYear, previousYear, allYears } =
+  const { currentYear, previousYear, allYears, comparisonLabel } =
     detectCurrentAndPreviousYear(allRows);
   const current = preferredRowsForYear(allRows, currentYear);
   const previous = previousYear
@@ -54,7 +54,6 @@ export default async function RevenuesPage({
   const hasPriorYear = previousYear !== null && previous.length > 0;
   const byCategory = toChartData(groupAndSum(current, "category1"));
 
-  const yearRangeLabel = `FY${previousYear} – FY${currentYear}`;
   const totalChange = calculateChange(
     previous.reduce((sum, row) => sum + row.amount, 0),
     current.reduce((sum, row) => sum + row.amount, 0)
@@ -64,11 +63,11 @@ export default async function RevenuesPage({
     ...(hasPriorYear
       ? [
           {
-            label: `$ Change (${yearRangeLabel})`,
+            label: `$ Change (${comparisonLabel})`,
             value: formatCurrency(totalChange.absolute),
           },
           {
-            label: `% Change (${yearRangeLabel})`,
+            label: `% Change (${comparisonLabel})`,
             value: formatPercent(totalChange.percent),
           },
         ]
@@ -148,7 +147,7 @@ export default async function RevenuesPage({
       ? {
           fromKey: previousColumn.key,
           toKey: currentColumn.key,
-          label: `% Change (${yearRangeLabel})`,
+          label: `% Change (${comparisonLabel})`,
         }
       : undefined;
 

@@ -96,7 +96,7 @@ This keeps planned and actual amounts separate on the portal, so `FY2025 Budget`
 
 If anything required is missing, a warning lists it. Once the warnings are resolved, click **Confirm & Save Data**. The data appears on the public portal immediately; there's no separate publish step.
 
-If the file covers a fiscal year that already has data in that category, OpenBook asks before replacing the existing rows.
+If the file covers a fiscal year and type that already has data in that category (for example `FY2025 Budget`), OpenBook asks before replacing those rows. Other types for the same year are kept, so uploading a revised FY2025 budget leaves FY2025 actuals in place. A file with only actuals, such as a year-end upload, is fine.
 
 For details on accepted spreadsheet layouts, see [DATA-FORMAT.md](https://github.com/Allen-Lab-for-Democracy-Renovation/Open-Book/blob/main/DATA-FORMAT.md).
 

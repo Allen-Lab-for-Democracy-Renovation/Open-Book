@@ -12,6 +12,11 @@ import {
   MAX_REQUEST_FILE_SIZE,
 } from "@/lib/upload-limits";
 import { encodeDataFile, type DataFileEncoding } from "@/lib/data-file-transfer";
+import {
+  AMOUNT_TYPES,
+  TARGET_FIELDS,
+  duplicateAmountColumnErrors,
+} from "@/lib/column-detector";
 
 interface CategoryRequirement {
   field: string;
@@ -24,17 +29,11 @@ const CATEGORY_REQUIREMENTS: Record<
   {
     required: CategoryRequirement[];
     recommended: CategoryRequirement[];
-    needsBudgetAmount: boolean;
     note?: string;
   }
 > = {
   expenses: {
     required: [
-      {
-        field: "functionArea",
-        label: "Function Area",
-        reason: "groups the pie chart and trend chart",
-      },
       {
         field: "fyAmount",
         label: "Fiscal Year Amount",
@@ -42,6 +41,12 @@ const CATEGORY_REQUIREMENTS: Record<
       },
     ],
     recommended: [
+      {
+        field: "functionArea",
+        label: "Function Area",
+        reason:
+          "groups the pie chart and trend chart; without it, everything is grouped as \"Other\"",
+      },
       {
         field: "department",
         label: "Department",
@@ -58,7 +63,6 @@ const CATEGORY_REQUIREMENTS: Record<
         reason: "shown alongside line items",
       },
     ],
-    needsBudgetAmount: true,
   },
   revenues: {
     required: [
@@ -85,7 +89,6 @@ const CATEGORY_REQUIREMENTS: Record<
         reason: "row label in the table",
       },
     ],
-    needsBudgetAmount: true,
   },
   capital: {
     required: [
@@ -111,7 +114,6 @@ const CATEGORY_REQUIREMENTS: Record<
       },
     ],
     recommended: [],
-    needsBudgetAmount: false,
   },
   reserves: {
     required: [
@@ -133,7 +135,6 @@ const CATEGORY_REQUIREMENTS: Record<
         reason: "groups related funds in the reserve composition view",
       },
     ],
-    needsBudgetAmount: false,
     note: "Published balances appear on the public Reserves page after the upload is saved.",
   },
 };
@@ -181,14 +182,15 @@ function getMappingErrors(
         }.`
       );
     }
-    if (
-      req.needsBudgetAmount &&
-      !fyAmounts.some((m) => m.amountType === "budget")
-    ) {
+    const missingType = fyAmounts.filter((m) => !m.amountType);
+    if (missingType.length > 0) {
       errors.push(
-        `At least one amount column must be set to type "Budget" so the current year shows on the portal.`
+        `Choose a type (Budget, Actual or Balance) for ${missingType
+          .map((m) => `"${m.sourceColumn}"`)
+          .join(", ")}.`
       );
     }
+    errors.push(...duplicateAmountColumnErrors(fyAmounts));
   }
 
   return errors;
@@ -277,29 +279,13 @@ const SAMPLE_DATA: Record<
   },
 };
 
-const TARGET_FIELDS = [
-  { value: "department", label: "Department" },
-  { value: "lineItem", label: "Line Item / Description" },
-  { value: "objectCode", label: "Account / Object Code" },
-  { value: "functionArea", label: "Function Area" },
-  { value: "fundCode", label: "Fund Code" },
-  { value: "fundName", label: "Fund Name" },
-  { value: "category1", label: "Category" },
-  { value: "category2", label: "Subcategory" },
-  { value: "purpose", label: "Purpose / Project" },
-  { value: "fundingSource", label: "Funding Source" },
-  { value: "fiscalYear", label: "Fiscal Year" },
-  { value: "fyAmount", label: "Fiscal Year Amount" },
-  { value: "amount", label: "Amount (with a Fiscal Year column)" },
-  { value: "amountType", label: "Amount Type (Budget / Actual / Balance)" },
-  { value: "skip", label: "Skip this column" },
-];
 
 interface UploadResult {
   headers: string[];
   sampleRows: Record<string, string>[];
   detectedMappings: DetectedMapping[];
   totalRows: number;
+  warnings?: string[];
 }
 
 interface ValidationError {
@@ -332,9 +318,13 @@ export default function UploadPage() {
     rowsCreated: number;
     townSlug: string;
   } | null>(null);
+  // Set when the server finds rows it will leave out (unreadable amounts or
+  // unsupported types); accepting means "save anyway" until mappings change.
+  const [leftOutWarning, setLeftOutWarning] = useState<string | null>(null);
+  const [leftOutAccepted, setLeftOutAccepted] = useState(false);
   const [replaceConfirmation, setReplaceConfirmation] = useState<{
     rowCount: number;
-    fiscalYears: string[];
+    periods: string[];
     sources: { uploadId: string; fileName: string }[];
   } | null>(null);
 
@@ -433,18 +423,11 @@ export default function UploadPage() {
   });
 
   const updateMapping = (index: number, field: string, value: string) => {
+    setLeftOutAccepted(false);
     setMappings((prev) =>
       prev.map((m, i) => {
         if (i !== index) return m;
-        const updated = { ...m, [field]: value };
-        if (
-          field === "targetField" &&
-          value === "fyAmount" &&
-          !updated.amountType
-        ) {
-          updated.amountType = "budget";
-        }
-        return updated;
+        return { ...m, [field]: value };
       })
     );
   };
@@ -452,7 +435,10 @@ export default function UploadPage() {
   const mappingErrors =
     uploadResult && category ? getMappingErrors(category, mappings) : [];
 
-  const handleConfirmMapping = async (confirmReplace = false) => {
+  const handleConfirmMapping = async ({
+    confirmReplace = false,
+    confirmLeftOut = leftOutAccepted,
+  } = {}) => {
     if (!uploadResult || !uploadedFile || !category) return;
     if (mappingErrors.length > 0) return;
     setSaving(true);
@@ -475,6 +461,7 @@ export default function UploadPage() {
       )
     );
     formData.append("confirmReplace", String(confirmReplace));
+    formData.append("confirmLeftOut", String(confirmLeftOut));
 
     try {
       const res = await fetch("/api/mapping", {
@@ -484,6 +471,11 @@ export default function UploadPage() {
 
       // A host-level rejection (e.g. a body-size limit) isn't JSON
       const data = await res.json().catch(() => ({}));
+
+      if (res.status === 409 && data.leftOut) {
+        setLeftOutWarning(data.leftOut);
+        return;
+      }
 
       if (res.status === 409 && data.requiresConfirmation) {
         setReplaceConfirmation(data.affected);
@@ -721,6 +713,12 @@ export default function UploadPage() {
             </div>
           </div>
 
+          {uploadResult.warnings?.map((w) => (
+            <HelpBox key={w} title="Heads up" variant="warning">
+              <p>{w}</p>
+            </HelpBox>
+          ))}
+
           <div>
             <p className="text-sm font-medium text-gray-700 mb-2">
               Preview of your file
@@ -899,15 +897,20 @@ export default function UploadPage() {
                         </label>
                         <select
                           id={`amt-type-${i}`}
-                          value={m.amountType || "budget"}
+                          value={m.amountType || ""}
                           onChange={(e) =>
                             updateMapping(i, "amountType", e.target.value)
                           }
                           className="block px-2 py-1 border border-gray-300 rounded text-sm mt-0.5"
                         >
-                          <option value="actual">Actual</option>
-                          <option value="budget">Budget</option>
-                          <option value="balance">Balance</option>
+                          <option value="" disabled>
+                            Choose…
+                          </option>
+                          {AMOUNT_TYPES.map((t) => (
+                            <option key={t.value} value={t.value}>
+                              {t.label}
+                            </option>
+                          ))}
                         </select>
                       </div>
                     </div>
@@ -967,11 +970,46 @@ export default function UploadPage() {
                   setValidationErrors([]);
                   setSaveResult(null);
                   setReplaceConfirmation(null);
+                  setLeftOutWarning(null);
+                  setLeftOutAccepted(false);
                 }}
                 className="px-4 py-2 bg-amber-700 text-white rounded-md text-sm font-medium hover:bg-amber-800 transition-colors"
               >
                 Start Over
               </button>
+            </div>
+          )}
+
+          {leftOutWarning && (
+            <div
+              className="bg-amber-50 border border-amber-200 rounded-lg p-5"
+              role="alertdialog"
+              aria-live="assertive"
+            >
+              <h3 className="text-sm font-semibold text-amber-800 mb-2">
+                Some data will be left out
+              </h3>
+              <p className="text-sm text-amber-700 mb-3">{leftOutWarning}</p>
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => {
+                    setLeftOutWarning(null);
+                    setLeftOutAccepted(true);
+                    handleConfirmMapping({ confirmLeftOut: true });
+                  }}
+                  disabled={saving}
+                  className="px-4 py-2 bg-amber-700 text-white rounded-md text-sm font-medium hover:bg-amber-800 disabled:opacity-50 transition-colors"
+                >
+                  Save without them
+                </button>
+                <button
+                  onClick={() => setLeftOutWarning(null)}
+                  disabled={saving}
+                  className="px-4 py-2 text-sm text-gray-600 hover:text-gray-900"
+                >
+                  Cancel
+                </button>
+              </div>
             </div>
           )}
 
@@ -987,9 +1025,8 @@ export default function UploadPage() {
               <p className="text-sm text-amber-700 mb-3">
                 {category ? CATEGORY_LABELS[category] : "This category"}{" "}
                 already has {replaceConfirmation.rowCount.toLocaleString()}{" "}
-                row{replaceConfirmation.rowCount === 1 ? "" : "s"} for fiscal
-                year{replaceConfirmation.fiscalYears.length === 1 ? "" : "s"}{" "}
-                {replaceConfirmation.fiscalYears.join(", ")} from a different
+                row{replaceConfirmation.rowCount === 1 ? "" : "s"} for{" "}
+                {replaceConfirmation.periods.join(", ")} from a different
                 upload
                 {replaceConfirmation.sources.length > 0 && (
                   <>
@@ -1007,7 +1044,7 @@ export default function UploadPage() {
               </p>
               <div className="flex items-center gap-3">
                 <button
-                  onClick={() => handleConfirmMapping(true)}
+                  onClick={() => handleConfirmMapping({ confirmReplace: true })}
                   disabled={saving}
                   className="px-4 py-2 bg-amber-700 text-white rounded-md text-sm font-medium hover:bg-amber-800 disabled:opacity-50 transition-colors"
                 >
@@ -1024,10 +1061,10 @@ export default function UploadPage() {
             </div>
           )}
 
-          {!replaceConfirmation && (
+          {!replaceConfirmation && !leftOutWarning && (
             <div className="flex items-center gap-4">
               <button
-                onClick={() => handleConfirmMapping(false)}
+                onClick={() => handleConfirmMapping()}
                 disabled={
                   saving ||
                   mappingErrors.length > 0 ||
@@ -1051,6 +1088,8 @@ export default function UploadPage() {
                   setValidationErrors([]);
                   setSaveResult(null);
                   setReplaceConfirmation(null);
+                  setLeftOutWarning(null);
+                  setLeftOutAccepted(false);
                 }}
                 className="px-4 py-2 text-sm text-gray-600 hover:text-gray-900"
               >

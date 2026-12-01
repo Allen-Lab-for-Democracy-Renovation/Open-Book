@@ -3,7 +3,14 @@ import { prisma } from "@/lib/db";
 import { getFileType, parseUploadedFile } from "@/lib/parser";
 import { decodeDataFile, DataFileTooLargeError } from "@/lib/data-file-transfer";
 import { MAX_DATA_FILE_SIZE, MAX_DATA_FILE_SIZE_LABEL } from "@/lib/upload-limits";
-import { normalizeRows, stripZeroAmountRows } from "@/lib/normalizer";
+import { AMOUNT_TYPES, duplicateAmountColumnErrors } from "@/lib/column-detector";
+import { amountTypeLabel } from "@/lib/financial-series";
+import {
+  normalizeRows,
+  stripZeroAmountRows,
+  unreadableAmountWarning,
+  unsupportedTypeWarning,
+} from "@/lib/normalizer";
 import type { ColumnMappingInput, DataCategory } from "@/types";
 import { requireAdmin } from "@/lib/auth";
 
@@ -29,6 +36,7 @@ export async function POST(request: Request) {
   const dataCategory = formData.get("dataCategory") as DataCategory | null;
   const mappingsJson = formData.get("mappings") as string | null;
   const confirmReplace = formData.get("confirmReplace") === "true";
+  const confirmLeftOut = formData.get("confirmLeftOut") === "true";
 
   if (!sentFile || !townId || !dataCategory || !mappingsJson) {
     return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
@@ -66,6 +74,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid column mappings" }, { status: 400 });
   }
 
+  // Same checks as the mapping screen, so a stale or edited request can't
+  // add two columns together or save amounts with no type.
+  const mappingProblems = [
+    ...duplicateAmountColumnErrors(mappings),
+    ...(mappings.some(
+      (m) => m.targetField === "fyAmount" && !AMOUNT_TYPES.some((t) => t.value === m.amountType)
+    )
+      ? ["Every Fiscal Year Amount column needs a type: Budget, Actual or Balance."]
+      : []),
+  ];
+  if (mappingProblems.length > 0) {
+    return NextResponse.json({ error: mappingProblems.join(" ") }, { status: 400 });
+  }
+
   const town = await prisma.town.findUnique({ where: { id: townId } });
   if (!town) {
     return NextResponse.json({ error: "Town not found" }, { status: 404 });
@@ -85,6 +107,15 @@ export async function POST(request: Request) {
       },
       { status: 400 }
     );
+  }
+
+  // Rows with unreadable amounts or an unsupported type are dropped; check
+  // against the final mappings and have the admin confirm before saving.
+  const leftOut = [unsupportedTypeWarning(rows, mappings), unreadableAmountWarning(rows, mappings)]
+    .filter(Boolean)
+    .join(" ");
+  if (leftOut && !confirmLeftOut) {
+    return NextResponse.json({ leftOut }, { status: 409 });
   }
 
   // Save column mappings
@@ -123,20 +154,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true, rowsCreated: 0, townSlug: town.slug });
   }
 
-  const incomingYears = [...new Set(normalized.map((r) => r.fiscalYear))];
+  // Replace by fiscal year AND amount type: a new FY2025 Budget replaces the
+  // old FY2025 Budget but leaves FY2025 Actuals alone. Since this can delete
+  // rows from a different upload, the admin confirms first.
+  const incomingPeriods = [
+    ...new Map(normalized.map((r) => [`${r.fiscalYear}|${r.amountType}`, r])).values(),
+  ].map((r) => ({ fiscalYear: r.fiscalYear, amountType: r.amountType }));
+  const replacedRows = { townId, dataCategory, OR: incomingPeriods };
 
-  // Deduplicate: remove existing rows from OTHER uploads that share the same
-  // town + category + fiscal year(s) to prevent duplication when the same
-  // year is uploaded incrementally. Since this can delete data that came
-  // from a completely different upload than the one being confirmed, check
-  // for conflicts first and require explicit confirmation before doing so.
   const conflictingRows = await prisma.budgetRow.findMany({
-    where: {
-      townId,
-      dataCategory,
-      fiscalYear: { in: incomingYears },
-    },
-    select: { uploadId: true, fiscalYear: true },
+    where: replacedRows,
+    select: { uploadId: true, fiscalYear: true, amountType: true },
   });
 
   if (conflictingRows.length > 0 && !confirmReplace) {
@@ -150,7 +178,13 @@ export async function POST(request: Request) {
         requiresConfirmation: true,
         affected: {
           rowCount: conflictingRows.length,
-          fiscalYears: [...new Set(conflictingRows.map((r) => r.fiscalYear))].sort(),
+          periods: [
+            ...new Set(
+              conflictingRows
+                .sort((a, b) => a.fiscalYear.localeCompare(b.fiscalYear) || a.amountType.localeCompare(b.amountType))
+                .map((r) => `FY${r.fiscalYear} ${amountTypeLabel(r.amountType)}`)
+            ),
+          ],
           sources: otherUploads.map((u) => ({
             uploadId: u.id,
             fileName: u.fileName,
@@ -171,13 +205,7 @@ export async function POST(request: Request) {
     await prisma.$transaction(
       async (tx) => {
         if (replacedUploadIds.length > 0) {
-          await tx.budgetRow.deleteMany({
-            where: {
-              townId,
-              dataCategory,
-              fiscalYear: { in: incomingYears },
-            },
-          });
+          await tx.budgetRow.deleteMany({ where: replacedRows });
           // Those uploads lost some rows: update their counts on the Data tab,
           // and remove any that were replaced entirely.
           for (const id of replacedUploadIds) {

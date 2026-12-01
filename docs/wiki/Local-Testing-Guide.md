@@ -113,7 +113,7 @@ To see a filled-in portal without uploading your own spreadsheets, open a second
 npm run seed
 ```
 
-This creates a demo town called Sutton from the files in `sample-data/`. Visit <http://localhost:3000/sutton> to see it.
+This creates a demo town called Sutton from the CSV files in `sample-data/csv/`. Visit <http://localhost:3000/sutton> to see it.
 
 The seed only works on a database with no town in it, so skip it if you've already saved a town in **Settings**. If you have, and want the sample instead, [reset the database](#resetting-the-test-database) first.
 

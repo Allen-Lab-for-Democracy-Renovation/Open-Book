@@ -7,7 +7,7 @@
     "build": "prisma migrate deploy && next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test src/lib/financial-series.test.ts",
+    "test": "tsx --test src/lib/financial-series.test.ts src/lib/parser.test.ts src/lib/column-detector.test.ts src/lib/fiscal-years.test.ts src/lib/category-rules.test.ts",
     "seed": "npx tsx prisma/seed.ts",
     "postinstall": "prisma generate"
   },

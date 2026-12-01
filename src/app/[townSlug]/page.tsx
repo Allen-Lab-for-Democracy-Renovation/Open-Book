@@ -189,12 +189,12 @@ export default async function DashboardPage({
     ? (topRevenueCategories[0][1] / revenueTotal) * 100
     : 0;
 
-  const capitalYears = [...new Set(capitalRows.map((row) => row.fiscalYear))].sort(
-    (a, b) => a.localeCompare(b, undefined, { numeric: true })
-  );
-  const latestCapitalYear = capitalYears.at(-1) ?? null;
+  // Same year and amount type as the Capital page, so Budget and Actual
+  // aren't added together and later Request years don't take over.
+  const latestCapitalYear =
+    capitalRows.length > 0 ? detectCurrentAndPreviousYear(capitalRows).currentYear : null;
   const latestCapitalRows = latestCapitalYear
-    ? capitalRows.filter((row) => row.fiscalYear === latestCapitalYear)
+    ? preferredRowsForYear(capitalRows, latestCapitalYear)
     : [];
   const latestCapitalTotal = latestCapitalRows.reduce(
     (sum, row) => sum + row.amount,

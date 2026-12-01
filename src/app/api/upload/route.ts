@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { parseUploadedFile } from "@/lib/parser";
+import { parseUploadedFile, validateParsedFile } from "@/lib/parser";
 import { decodeDataFile, DataFileTooLargeError } from "@/lib/data-file-transfer";
-import { detectColumns } from "@/lib/column-detector";
+import { detectColumns, unsupportedAmountColumnWarning } from "@/lib/column-detector";
+import { unreadableAmountWarning, unsupportedTypeWarning } from "@/lib/normalizer";
 import type { DataCategory } from "@/types";
 import { requireAdmin } from "@/lib/auth";
 import {
@@ -94,9 +95,10 @@ export async function POST(request: Request) {
 
   let headers: string[];
   let rows: Record<string, string>[];
+  let warnings: string[] | undefined;
 
   try {
-    ({ headers, rows } = await parseUploadedFile(file));
+    ({ headers, rows, warnings } = await parseUploadedFile(file));
   } catch (e) {
     return NextResponse.json(
       {
@@ -112,31 +114,8 @@ export async function POST(request: Request) {
     );
   }
 
-  // Post-parse validation
-  const postErrors: ValidationError[] = [];
-
-  if (headers.length < 2) {
-    postErrors.push({
-      field: "headers",
-      message: `File has only ${headers.length} column(s). Budget files typically need at least 2 columns.`,
-    });
-  }
-
-  // Check for duplicate headers
-  const dupes = headers.filter((h, i) => headers.indexOf(h) !== i);
-  if (dupes.length > 0) {
-    postErrors.push({
-      field: "headers",
-      message: `Duplicate column names found: ${[...new Set(dupes)].join(", ")}. Each column must have a unique name.`,
-    });
-  }
-
-  if (rows.length === 0) {
-    postErrors.push({
-      field: "data",
-      message: "File has headers but no data rows.",
-    });
-  }
+  // Post-parse validation (duplicate column names are rejected by the parser)
+  const postErrors = validateParsedFile({ headers, rows });
 
   if (postErrors.length > 0) {
     return NextResponse.json(
@@ -147,12 +126,21 @@ export async function POST(request: Request) {
 
   // This is only a preview: nothing is stored until the admin confirms the
   // mapping, so an abandoned preview leaves no record behind on the Data tab.
-  const detectedMappings = detectColumns(headers, rows);
+  const detectedMappings = detectColumns(headers, rows, {
+    category: dataCategory,
+    fileName: file.name,
+  });
+  const dataWarnings = [
+    unsupportedAmountColumnWarning(headers),
+    unsupportedTypeWarning(rows, detectedMappings),
+    unreadableAmountWarning(rows, detectedMappings),
+  ].filter((w): w is string => w !== null);
 
   return NextResponse.json({
     headers,
     sampleRows: rows.slice(0, 5),
     detectedMappings,
     totalRows: rows.length,
+    warnings: [...(warnings ?? []), ...dataWarnings],
   });
 }

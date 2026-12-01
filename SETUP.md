@@ -62,7 +62,7 @@ To load sample data for testing:
 npm run seed
 ```
 
-This loads the sample CSV files from `sample-data/` into the configured Postgres database as a sample town called "Sutton" (visible at `/sutton`).
+This loads the sample CSV files from `sample-data/csv/` into the configured Postgres database as a sample town called "Sutton" (visible at `/sutton`).
 
 Seeding only works on an empty database: if a town already exists, the command refuses and explains why. To reseed, point `DATABASE_URL` at a fresh database.
 

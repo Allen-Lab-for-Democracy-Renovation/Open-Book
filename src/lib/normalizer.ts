@@ -1,5 +1,5 @@
 import type { ColumnMappingInput, NormalizedRow } from "@/types";
-import { parseAmount } from "./format";
+import { parseAmount, readAmount } from "./format";
 
 export function normalizeRows(
   rawRows: Record<string, string>[],
@@ -27,8 +27,7 @@ export function normalizeRows(
   const get = (row: Record<string, string>, field: string): string | null => {
     const col = fieldMap.get(field);
     if (!col) return null;
-    const val = row[col];
-    return val && val.trim() ? val.trim() : null;
+    return cellText(row[col]) || null;
   };
 
   const results: NormalizedRow[] = [];
@@ -68,17 +67,65 @@ export function normalizeRows(
       const rawAmount = amountCol ? row[amountCol] : "";
       // A row without a year can't be placed on any chart, and without an
       // amount it carries no data
-      if (!fiscalYear || !rawAmount?.trim()) continue;
-      results.push({
-        ...baseRow,
-        fiscalYear,
-        amount: parseAmount(rawAmount),
-        amountType: normalizeAmountTypeLabel(get(row, "amountType")),
-      });
+      // No Type column: the amount column's own name decides ("Balance").
+      const amountType = normalizeAmountTypeLabel(get(row, "amountType") ?? typeFromHeader(amountCol));
+      // Rows of a type OpenBook doesn't import (e.g. "Request") are left out.
+      if (!fiscalYear || !cellText(rawAmount) || !amountType) continue;
+      results.push({ ...baseRow, fiscalYear, amount: parseAmount(rawAmount), amountType });
     }
   }
 
   return results;
+}
+
+/**
+ * Warn about amount cells that aren't numbers (e.g. "N/A", "TBD"). Those rows
+ * are left out when saving, so the admin should know before confirming.
+ */
+export function unreadableAmountWarning(
+  rawRows: Record<string, string>[],
+  mappings: ColumnMappingInput[]
+): string | null {
+  const amountColumns = mappings
+    .filter((m) => (m.targetField === "fyAmount" && m.fiscalYear) || m.targetField === "amount")
+    .map((m) => m.sourceColumn);
+
+  const examples = new Set<string>();
+  let count = 0;
+  for (const row of rawRows) {
+    for (const column of amountColumns) {
+      if (readAmount(row[column]) === null) {
+        count++;
+        examples.add(`"${cellText(row[column])}" in ${column}`);
+      }
+    }
+  }
+  if (count === 0) return null;
+
+  const shown = [...examples].slice(0, 5).join(", ");
+  return (
+    `${count} amount${count === 1 ? "" : "s"} couldn't be read as numbers and will be left out: ${shown}` +
+    `${examples.size > 5 ? ", and others" : ""}. Fix them in your file and upload again if they should be included.`
+  );
+}
+
+/**
+ * Warn about long-format rows whose Type isn't Budget, Actual or Balance
+ * (e.g. "Request"); those rows are left out when saving.
+ */
+export function unsupportedTypeWarning(
+  rawRows: Record<string, string>[],
+  mappings: ColumnMappingInput[]
+): string | null {
+  const typeColumn = mappings.find((m) => m.targetField === "amountType")?.sourceColumn;
+  if (!typeColumn) return null;
+  const skipped = rawRows.map((row) => cellText(row[typeColumn])).filter((t) => t && !normalizeAmountTypeLabel(t));
+  if (skipped.length === 0) return null;
+  const values = [...new Set(skipped)].slice(0, 5).map((v) => `"${v}"`).join(", ");
+  return (
+    `${skipped.length} row${skipped.length === 1 ? "" : "s"} with a type of ${values} will be left out. ` +
+    `OpenBook imports Budget, Actual and Balance amounts only.`
+  );
 }
 
 /**
@@ -94,25 +141,29 @@ export function stripZeroAmountRows(rows: NormalizedRow[]): NormalizedRow[] {
  * years wide-format headers produce. Anything else is kept as typed.
  */
 export function normalizeFiscalYear(value: string | undefined): string | null {
-  const text = value?.trim();
+  const text = cellText(value);
   if (!text) return null;
   const match = text.match(/^(?:fy\s*)?(\d{4}|\d{2})$/i);
   if (!match) return text;
   return match[1].length === 2 ? `20${match[1]}` : match[1];
 }
 
+/** Proposed figures OpenBook doesn't import yet; these rows are left out. */
+export const UNSUPPORTED_TYPE_PATTERN = /request|recommend|estimate|propos/i;
+
 /**
  * Map a long-format Type cell ("Budget", "Adopted", "Actual", "Ending
- * Balance", ...) to the amount types wide-format headers produce. Rows with
- * no type are treated as budget, as before.
+ * Balance", ...) to budget, actual or balance. A blank cell is budget;
+ * anything else (e.g. "Request") is null and the row is left out.
  */
-export function normalizeAmountTypeLabel(value: string | null): string {
+export function normalizeAmountTypeLabel(value: string | null): string | null {
   const text = value?.trim().toLowerCase();
   if (!text) return "budget";
+  if (UNSUPPORTED_TYPE_PATTERN.test(text)) return null;
   if (text.includes("balance")) return "balance";
   if (text.includes("actual")) return "actual";
   if (/budget|approp|adopted/.test(text)) return "budget";
-  return text;
+  return null;
 }
 
 /**
@@ -121,11 +172,24 @@ export function normalizeAmountTypeLabel(value: string | null): string {
  * "Type".
  */
 export function looksLikeAmountTypes(values: string[]): boolean {
-  const filled = values.map((v) => v?.trim()).filter(Boolean);
+  const filled = values.map(cellText).filter(Boolean);
   return (
     filled.length > 0 &&
-    filled.every((v) => /budget|actual|balance|approp|adopted/i.test(v))
+    filled.every((v) => /budget|actual|balance|approp|adopted/i.test(v) || UNSUPPORTED_TYPE_PATTERN.test(v))
   );
+}
+
+/**
+ * Trimmed text of a cell, or "" for anything that isn't a string, so a stray
+ * non-text value can't crash a save with "trim is not a function".
+ */
+function cellText(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+/** "Balance" or "Actual" in an amount column's name; anything else is budget. */
+function typeFromHeader(header: string | null): string | null {
+  return header && /balance|actual/i.test(header) ? header : null;
 }
 
 function findAmountColumn(
@@ -135,7 +199,7 @@ function findAmountColumn(
   const mapped = new Set(fieldMap.values());
   for (const key of Object.keys(row)) {
     if (mapped.has(key)) continue;
-    if (/amount/i.test(key) || /budget/i.test(key) || /actual/i.test(key)) {
+    if (/amount|budget|actual|balance/i.test(key)) {
       return key;
     }
   }

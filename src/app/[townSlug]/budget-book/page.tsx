@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { groupAndSum, detectCurrentAndPreviousYear } from "@/lib/aggregator";
-import { preferredRowsForYear } from "@/lib/financial-series";
+import { amountTypeLabel, preferredRowsForYear } from "@/lib/financial-series";
 import {
   formatCurrency,
   abbreviateCurrency,
@@ -48,9 +48,7 @@ export default async function BudgetBookPage({
   const currentRevenues = allRevenues.filter(
     (r) => r.fiscalYear === revYears.currentYear && r.amountType === "budget"
   );
-  const currentCapital = allCapital.filter(
-    (r) => r.fiscalYear === currentYear
-  );
+  const currentCapital = preferredRowsForYear(allCapital, currentYear);
 
   const totalExpenses = currentExpenses.reduce((s, r) => s + r.amount, 0);
   const totalRevenues = currentRevenues.reduce((s, r) => s + r.amount, 0);
@@ -183,7 +181,7 @@ export default async function BudgetBookPage({
                 <th scope="col" className="text-left py-2 font-semibold">Function Area</th>
                 {showExpenseComparison && (
                   <th scope="col" className="text-right py-2 font-semibold">
-                    FY{expYears.previousYear} Budget
+                    FY{expYears.previousYear} {amountTypeLabel(expYears.previousType ?? "budget")}
                   </th>
                 )}
                 <th scope="col" className="text-right py-2 font-semibold">FY{currentYear} Budget</th>
@@ -304,7 +302,7 @@ export default async function BudgetBookPage({
                 <th scope="col" className="text-left py-2 font-semibold">Category</th>
                 {showRevenueComparison && (
                   <th scope="col" className="text-right py-2 font-semibold">
-                    FY{revYears.previousYear} Budget
+                    FY{revYears.previousYear} {amountTypeLabel(revYears.previousType ?? "budget")}
                   </th>
                 )}
                 <th scope="col" className="text-right py-2 font-semibold">FY{revYears.currentYear} Budget</th>

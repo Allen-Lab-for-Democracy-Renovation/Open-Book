@@ -45,17 +45,13 @@ export default async function ExpensesPage({
     }
   }
 
-  const {
-    currentYear,
-    previousYear: previousYear,
-    allYears,
-  } = detectCurrentAndPreviousYear(allRows);
+  const { currentYear, previousYear, allYears, comparisonLabel } =
+    detectCurrentAndPreviousYear(allRows);
   const current = preferredRowsForYear(allRows, currentYear);
   const previous = previousYear
     ? preferredRowsForYear(allRows, previousYear)
     : [];
   const hasPriorYear = previousYear !== null && previous.length > 0;
-  const yearRangeLabel = `FY${previousYear} – FY${currentYear}`;
   const totalChange = calculateChange(
     previous.reduce((sum, row) => sum + row.amount, 0),
     current.reduce((sum, row) => sum + row.amount, 0)
@@ -65,11 +61,11 @@ export default async function ExpensesPage({
     ...(hasPriorYear
       ? [
           {
-            label: `$ Change (${yearRangeLabel})`,
+            label: `$ Change (${comparisonLabel})`,
             value: formatCurrency(totalChange.absolute),
           },
           {
-            label: `% Change (${yearRangeLabel})`,
+            label: `% Change (${comparisonLabel})`,
             value: formatPercent(totalChange.percent),
           },
         ]
@@ -150,7 +146,7 @@ export default async function ExpensesPage({
       ? {
           fromKey: previousColumn.key,
           toKey: currentColumn.key,
-          label: `% Change (FY${previousYear} – FY${currentYear})`,
+          label: `% Change (${comparisonLabel})`,
         }
       : undefined;
 

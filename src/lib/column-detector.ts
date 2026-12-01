@@ -1,122 +1,164 @@
-import type { DetectedMapping } from "@/types";
+import type { ColumnMappingInput, DataCategory, DetectedMapping } from "@/types";
 import { looksLikeAmountTypes } from "./normalizer";
 
-interface DetectionRule {
-  patterns: RegExp[];
-  priority: number;
-}
+type Rule = [field: string, pattern: RegExp];
 
-const FIELD_RULES: Record<string, DetectionRule> = {
-  department: {
-    patterns: [/^dept$/i, /department/i, /division/i, /dept\s*code/i, /dept\s*name/i],
-    priority: 1,
-  },
-  lineItem: {
-    patterns: [/description/i, /line\s*item/i, /account\s*desc/i, /detail/i, /^name$/i],
-    priority: 2,
-  },
-  objectCode: {
-    patterns: [/object\s*code/i, /obj\s*code/i, /account\s*(number|#|no)/i, /^account$/i],
-    priority: 3,
-  },
-  functionArea: {
-    patterns: [/function/i, /func/i, /^program$/i],
-    priority: 4,
-  },
-  fundCode: {
-    patterns: [/fund\s*(code|#|no)/i, /^fund$/i],
-    priority: 5,
-  },
-  fundName: {
-    patterns: [/fund\s*name/i, /fund\s*desc/i],
-    priority: 6,
-  },
-  category1: {
-    patterns: [/rev.*cat.*1/i, /^category$/i, /^source$/i, /^type$/i, /revenue\s*type/i],
-    priority: 7,
-  },
-  category2: {
-    patterns: [/rev.*cat.*2/i, /sub.*cat/i],
-    priority: 8,
-  },
-  purpose: {
-    patterns: [/^purpose$/i, /^project$/i, /project\s*name/i],
-    priority: 9,
-  },
-  fundingSource: {
-    patterns: [/funding\s*source/i, /fund.*source/i],
-    priority: 10,
-  },
-  fiscalYear: {
-    patterns: [/^fiscal\s*year$/i, /^fy$/i, /^year$/i],
-    priority: 11,
-  },
-  amount: {
-    patterns: [/^amount$/i, /^total\s*amount$/i, /^dollars?$/i],
-    priority: 12,
-  },
-  amountType: {
-    patterns: [/^amount\s*type$/i, /^budget\s*type$/i],
-    priority: 13,
-  },
+/**
+ * Column-name rules in priority order: for each rule, the first unclaimed
+ * header that matches gets that field (one header per field). Exact names come
+ * before loose ones, so "Dept" wins Department over "Dept Code".
+ */
+const EXACT_RULES: Rule[] = [
+  ["department", /^dept$/i],
+  ["department", /^department$/i],
+  ["department", /^dept(artment)?\s*name$/i],
+  ["lineItem", /^line\s*item$/i],
+  ["lineItem", /^description$/i],
+  ["objectCode", /^(object|obj)\s*code$/i],
+  ["objectCode", /^account$/i],
+  ["objectCode", /^account\s*(number|#|no|code)$/i],
+  ["functionArea", /^function(\s*area)?$/i],
+  ["functionArea", /^program(\s*area)?$/i],
+  ["fundCode", /^fund(\s*(code|#|no|number))?$/i],
+  ["fundName", /^fund\s*(name|description)$/i],
+  ["category1", /^(revenue\s*)?category$/i],
+  ["category2", /^sub-?\s*category$/i],
+  ["purpose", /^(purpose|project|project\s*name)$/i],
+  ["fundingSource", /^(funding|fund)\s*source$/i],
+  ["fiscalYear", /^(fiscal\s*year|fy|year)$/i],
+  ["amount", /^(amount|total\s*amount|dollars?)$/i],
+  ["amountType", /^(amount|budget)\s*type$/i],
+];
+
+const LOOSE_RULES: Rule[] = [
+  ["department", /department|division|dept/i],
+  ["lineItem", /line\s*item|account\s*desc|description|detail|^name$/i],
+  ["objectCode", /object\s*code|obj\s*code|account\s*(number|#|no)/i],
+  ["functionArea", /function|func/i],
+  ["fundCode", /fund\s*(code|#|no)/i],
+  ["fundName", /fund\s*(name|desc)/i],
+  ["category1", /rev.*cat.*1|revenue\s*type|^source$|^type$/i],
+  ["category2", /rev.*cat.*2|sub.*cat/i],
+  ["fundingSource", /fund.*source/i],
+];
+
+/** Where a data type reads a name differently, its rules come first. */
+const CATEGORY_RULES: Partial<Record<DataCategory, Rule[]>> = {
+  revenues: [
+    ["category2", /^sub-?\s*category$/i],
+    ["category2", /^revenue\s*source$/i],
+    ["category2", /^detail$/i],
+  ],
+  capital: [
+    ["fundingSource", /^(funding|fund)\s*source$/i],
+    ["fundingSource", /^source$/i],
+    ["purpose", /^(purpose|project|project\s*name)$/i],
+    ["purpose", /^project\s*description$/i],
+    ["purpose", /^description$/i],
+  ],
+  reserves: [["amount", /^(ending\s*|fund\s*)?balance$/i]],
 };
 
-const FY_AMOUNT_PATTERN =
-  /(?:fy\s*)?(\d{2,4})\s*(actual|budget|approp|request|recommended|adopted|estimate|ending\s+balance|balance)/i;
+/**
+ * "FY2026 Budget", "fy25 actual", "2026 Ending Balance", or with the type
+ * first: "Budget FY2027". A bare "FY2029" is recognized with no type, so the
+ * admin chooses one rather than it being assumed.
+ */
+const AMOUNT_TYPE_WORDS =
+  "actual|budget|appropriation|approp|adopted|recommended|request|estimate|ending\\s+balance|balance";
+const YEAR_THEN_TYPE = new RegExp(`(?:fy\\s*)?(\\d{2}|\\d{4})\\s*(${AMOUNT_TYPE_WORDS})`, "i");
+const TYPE_THEN_YEAR = new RegExp(`^(${AMOUNT_TYPE_WORDS})\\s*(?:fy\\s*)?(\\d{2}|\\d{4})$`, "i");
+const YEAR_ONLY = /^(?:fy\s*)?(\d{4})$/i;
 
-const FY_ONLY_PATTERN = /^(?:fy\s*)?(\d{4})$/i;
+/** The amount types OpenBook imports. */
+export const AMOUNT_TYPES = [
+  { value: "budget", label: "Budget" },
+  { value: "actual", label: "Actual" },
+  { value: "balance", label: "Balance" },
+];
+const isSupportedType = (type?: string) => AMOUNT_TYPES.some((t) => t.value === type);
 
-function matchField(header: string): { field: string; confidence: number } | null {
-  for (const [field, rule] of Object.entries(FIELD_RULES)) {
-    for (const pattern of rule.patterns) {
-      if (pattern.test(header)) {
-        return { field, confidence: 0.9 };
-      }
-    }
-  }
-  return null;
+function amountTypeFromWord(word: string): string {
+  const w = word.toLowerCase();
+  if (w.includes("balance")) return "balance";
+  if (w === "actual") return "actual";
+  if (/budget|approp|adopted/.test(w)) return "budget";
+  return w; // recommended, request, estimate: recognized but not imported
 }
 
-function matchFYAmount(
-  header: string
-): { fiscalYear: string; amountType: string; confidence: number } | null {
-  const match = header.match(FY_AMOUNT_PATTERN);
-  if (match) {
-    let year = match[1];
-    if (year.length === 2) year = `20${year}`;
-    const type = match[2].toLowerCase();
-    const amountType =
-      type === "actual"
-        ? "actual"
-        : type === "budget" || type === "approp" || type === "adopted"
-          ? "budget"
-          : type.includes("balance")
-            ? "balance"
-            : type;
-    return { fiscalYear: year, amountType, confidence: 0.95 };
+function matchFYAmount(header: string): Omit<DetectedMapping, "sourceColumn" | "targetField"> | null {
+  const typeFirst = header.match(TYPE_THEN_YEAR);
+  const yearFirst = header.match(YEAR_THEN_TYPE);
+  const [year, word] = typeFirst ? [typeFirst[2], typeFirst[1]] : yearFirst ? [yearFirst[1], yearFirst[2]] : [];
+  if (year && word) {
+    return {
+      fiscalYear: year.length === 2 ? `20${year}` : year,
+      amountType: amountTypeFromWord(word),
+      confidence: 0.95,
+    };
   }
+  const yearOnly = header.match(YEAR_ONLY);
+  return yearOnly ? { fiscalYear: yearOnly[1], confidence: 0.5 } : null;
+}
 
-  const fyOnly = header.match(FY_ONLY_PATTERN);
-  if (fyOnly) {
-    return { fiscalYear: fyOnly[1], amountType: "budget", confidence: 0.5 };
-  }
-
-  return null;
+/**
+ * A year in the file name, as in "capital-FY2026.csv" or "budget_2026.xlsx",
+ * with its amount type when the name gives one.
+ */
+function periodFromFileName(fileName: string): { fiscalYear?: string; amountType?: string } {
+  const name = fileName.replace(/\.[^.]+$/, "");
+  const fy = name.match(/(?:^|[^a-z0-9])fy[\s_-]*(\d{4}|\d{2})(?!\d)/i)?.[1] ?? name.match(/(?<!\d)(20\d{2})(?!\d)/)?.[1];
+  const word = name.match(new RegExp(AMOUNT_TYPE_WORDS, "i"))?.[0];
+  return {
+    fiscalYear: fy ? (fy.length === 2 ? `20${fy}` : fy) : undefined,
+    amountType: word ? amountTypeFromWord(word) : undefined,
+  };
 }
 
 export function detectColumns(
   headers: string[],
-  sampleRows: Record<string, string>[] = []
+  sampleRows: Record<string, string>[] = [],
+  { category, fileName = "" }: { category?: DataCategory; fileName?: string } = {}
 ): DetectedMapping[] {
-  const mappings = detectFromHeaders(headers);
+  const mappings: DetectedMapping[] = headers.map((header) => {
+    const fy = matchFYAmount(header.trim());
+    if (!fy) return { sourceColumn: header, targetField: "skip", confidence: 0 };
+    // Request / Recommended / Estimate columns are recognized but skipped.
+    if (fy.amountType && !isSupportedType(fy.amountType)) {
+      return { sourceColumn: header, targetField: "skip", confidence: 0.9, fiscalYear: fy.fiscalYear };
+    }
+    return { sourceColumn: header, targetField: "fyAmount", ...fy };
+  });
 
-  // Long format (a Fiscal Year column instead of per-year amount columns):
-  // a column such as "Type" whose values are all Budget / Actual / Balance is
-  // the amount type, even though "Type" alone would otherwise read as Category.
-  const isLongFormat =
-    mappings.some((m) => m.targetField === "fiscalYear") &&
-    !mappings.some((m) => m.targetField === "fyAmount");
-  if (isLongFormat && !mappings.some((m) => m.targetField === "amountType")) {
+  const rules = [...((category && CATEGORY_RULES[category]) ?? []), ...EXACT_RULES, ...LOOSE_RULES];
+  const usedFields = new Set<string>();
+  for (const [field, pattern] of rules) {
+    if (usedFields.has(field)) continue;
+    const match = mappings.find((m) => m.targetField === "skip" && pattern.test(m.sourceColumn.trim()));
+    if (match) {
+      match.targetField = field;
+      match.confidence = 0.9;
+      usedFields.add(field);
+    }
+  }
+
+  // A single "Amount" column with no year anywhere in the columns: the year
+  // comes from the file name, or is left blank for the admin to fill in.
+  const amountColumn = mappings.find((m) => m.targetField === "amount");
+  if (amountColumn && !usedFields.has("fiscalYear") && !mappings.some((m) => m.targetField === "fyAmount")) {
+    const { fiscalYear, amountType } = periodFromFileName(fileName);
+    Object.assign(amountColumn, {
+      targetField: "fyAmount",
+      confidence: 0.5,
+      fiscalYear,
+      amountType: isSupportedType(amountType) ? amountType : undefined,
+    });
+  }
+
+  // Long format: a "Type" column whose values are all Budget / Actual /
+  // Balance is the amount type, not a category.
+  const isLongFormat = usedFields.has("fiscalYear") && !mappings.some((m) => m.targetField === "fyAmount");
+  if (isLongFormat && !usedFields.has("amountType")) {
     const typeColumn = mappings.find(
       (m) =>
         (m.targetField === "category1" || m.targetField === "skip") &&
@@ -131,45 +173,38 @@ export function detectColumns(
   return mappings;
 }
 
-function detectFromHeaders(headers: string[]): DetectedMapping[] {
-  const mappings: DetectedMapping[] = [];
-  const usedFields = new Set<string>();
+/** Warn that per-year Request / Recommended / Estimate columns are skipped. */
+export function unsupportedAmountColumnWarning(headers: string[]): string | null {
+  const columns = headers.filter((h) => {
+    const type = matchFYAmount(h.trim())?.amountType;
+    return type !== undefined && !isSupportedType(type);
+  });
+  if (columns.length === 0) return null;
+  return (
+    `${columns.map((c) => `"${c.trim()}"`).join(", ")} ${columns.length === 1 ? "looks" : "look"} like ` +
+    `proposed amounts (Request, Recommended or Estimate). OpenBook imports Budget, Actual and Balance ` +
+    `amounts only, so ${columns.length === 1 ? "it is" : "they are"} set to "Skip this column".`
+  );
+}
 
-  for (const header of headers) {
-    // First check if it's a FY amount column
-    const fyMatch = matchFYAmount(header);
-    if (fyMatch) {
-      mappings.push({
-        sourceColumn: header,
-        targetField: "fyAmount",
-        confidence: fyMatch.confidence,
-        fiscalYear: fyMatch.fiscalYear,
-        amountType: fyMatch.amountType,
-      });
-      continue;
-    }
-
-    // Then check field patterns
-    const fieldMatch = matchField(header);
-    if (fieldMatch && !usedFields.has(fieldMatch.field)) {
-      usedFields.add(fieldMatch.field);
-      mappings.push({
-        sourceColumn: header,
-        targetField: fieldMatch.field,
-        confidence: fieldMatch.confidence,
-      });
-      continue;
-    }
-
-    // Unmatched
-    mappings.push({
-      sourceColumn: header,
-      targetField: "skip",
-      confidence: 0,
-    });
+/**
+ * Amount columns set to the same year and type would be added together, so
+ * each pair is reported for the admin to fix.
+ */
+export function duplicateAmountColumnErrors(mappings: ColumnMappingInput[]): string[] {
+  const byKey = new Map<string, string[]>();
+  for (const m of mappings) {
+    if (m.targetField !== "fyAmount" || !m.fiscalYear?.trim() || !m.amountType) continue;
+    const type = AMOUNT_TYPES.find((t) => t.value === m.amountType)?.label ?? m.amountType;
+    const key = `FY${m.fiscalYear.trim()} ${type}`;
+    byKey.set(key, [...(byKey.get(key) ?? []), m.sourceColumn.trim()]);
   }
-
-  return mappings;
+  return [...byKey]
+    .filter(([, columns]) => columns.length > 1)
+    .map(
+      ([key, columns]) =>
+        `${columns.map((c) => `"${c}"`).join(" and ")} are both set to ${key}, so they would be added together. Change one, or set it to "Skip this column".`
+    );
 }
 
 export const TARGET_FIELDS = [

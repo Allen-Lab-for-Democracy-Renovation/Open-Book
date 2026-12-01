@@ -1,6 +1,8 @@
 export interface ParsedFile {
   headers: string[];
   rows: Record<string, string>[];
+  /** Things the admin should know about the file that don't block it. */
+  warnings?: string[];
 }
 
 export interface DetectedMapping {

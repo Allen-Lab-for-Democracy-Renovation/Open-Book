@@ -67,7 +67,7 @@ export function financialColumnKey(
   return `${fiscalYear}:${normalizeAmountType(amountType)}`;
 }
 
-function amountTypeLabel(amountType: string): string {
+export function amountTypeLabel(amountType: string): string {
   return normalizeAmountType(amountType)
     .split(/\s+/)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))

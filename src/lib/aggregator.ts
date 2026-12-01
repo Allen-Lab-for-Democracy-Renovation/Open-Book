@@ -1,6 +1,12 @@
 import type { BudgetRow } from "@/generated/prisma/client";
 import type { ChartData, SummaryTile } from "@/types";
 import { formatCurrency, abbreviateCurrency, formatPercent, calculateChange } from "./format";
+import {
+  amountTypeLabel,
+  normalizeAmountType,
+  preferredColumnForYear,
+  type FinancialRow,
+} from "./financial-series";
 
 export function groupAndSum(
   rows: BudgetRow[],
@@ -94,24 +100,47 @@ export function buildRevenueSummaryTiles(
   return tiles;
 }
 
-export function getDistinctFiscalYears(rows: BudgetRow[]): string[] {
+export function getDistinctFiscalYears(rows: { fiscalYear: string }[]): string[] {
   const years = [...new Set(rows.map((r) => r.fiscalYear))];
-  return years.sort();
+  return years.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 }
 
-export function detectCurrentAndPreviousYear(rows: BudgetRow[]): {
+export interface YearComparison {
   currentYear: string;
+  currentType: string;
   previousYear: string | null;
+  previousType: string | null;
   allYears: string[];
-} {
+  /** "FY2026 – FY2027", or "FY2025 Actual – FY2027 Budget" when the types differ. */
+  comparisonLabel: string;
+}
+
+/**
+ * The headline year is the latest with Budget figures, so Request or
+ * Recommended years in a multi-year plan don't take over. It is compared with
+ * the latest earlier year of the same type; if there is none, with the latest
+ * earlier year of any type, and the label then names both types.
+ */
+export function detectCurrentAndPreviousYear(rows: FinancialRow[]): YearComparison {
   const years = getDistinctFiscalYears(rows);
-  const budgetYears = years.filter((y) =>
-    rows.some((r) => r.fiscalYear === y && r.amountType === "budget")
-  );
-  const currentYear = budgetYears.length > 0 ? budgetYears[budgetYears.length - 1] : years[years.length - 1] || "2026";
-  const prevIndex = years.indexOf(currentYear) - 1;
-  const previousYear = prevIndex >= 0 ? years[prevIndex] : null;
-  return { currentYear, previousYear, allYears: years };
+  const typeOf = (year: string) => preferredColumnForYear(rows, year)?.amountType ?? "budget";
+  const hasType = (year: string, type: string) =>
+    rows.some((r) => r.fiscalYear === year && normalizeAmountType(r.amountType) === type);
+
+  const budgetYears = years.filter((y) => hasType(y, "budget"));
+  const currentYear = budgetYears.at(-1) ?? years.at(-1) ?? "2026";
+  const currentType = typeOf(currentYear);
+
+  const earlier = years.slice(0, years.indexOf(currentYear));
+  const previousYear = earlier.filter((y) => hasType(y, currentType)).at(-1) ?? earlier.at(-1) ?? null;
+  const previousType = previousYear ? typeOf(previousYear) : null;
+
+  const comparisonLabel =
+    previousType === currentType
+      ? `FY${previousYear} – FY${currentYear}`
+      : `FY${previousYear} ${amountTypeLabel(previousType ?? "")} – FY${currentYear} ${amountTypeLabel(currentType)}`;
+
+  return { currentYear, currentType, previousYear, previousType, allYears: years, comparisonLabel };
 }
 
 export function getDistinctFunds(rows: BudgetRow[]): { code: string; name: string }[] {

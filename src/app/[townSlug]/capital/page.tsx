@@ -1,7 +1,11 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { groupAndSum, toChartData } from "@/lib/aggregator";
-import { preferredRowsForYear } from "@/lib/financial-series";
+import { detectCurrentAndPreviousYear, groupAndSum, toChartData } from "@/lib/aggregator";
+import {
+  buildFinancialColumns,
+  preferredRowsForYear,
+  rowsForFinancialColumn,
+} from "@/lib/financial-series";
 import {
   calculateChange,
   formatCurrency,
@@ -40,12 +44,14 @@ export default async function CapitalPage({
     }
   }
 
-  const yearsAscending = [...new Set(allRows.map((row) => row.fiscalYear))].sort(
-    (a, b) => a.localeCompare(b, undefined, { numeric: true })
-  );
-  const yearsDescending = [...yearsAscending].reverse();
-  const currentYear = yearsDescending[0] || "2026";
-  const previousYear = yearsDescending[1] ?? null;
+  // Headline year is the latest adopted budget; later Request years are
+  // part of the multi-year plan, not the current investment.
+  const {
+    currentYear,
+    previousYear,
+    allYears: yearsAscending,
+    comparisonLabel,
+  } = detectCurrentAndPreviousYear(allRows);
   const hasPriorYear = previousYear !== null;
 
   const current = preferredRowsForYear(allRows, currentYear);
@@ -61,7 +67,6 @@ export default async function CapitalPage({
   const topDepartment = departmentChart.labels[0];
   const topFundingSource = toChartData(byFundingSource).labels[0];
 
-  const yearRangeLabel = `FY${previousYear} – FY${currentYear}`;
   const totalChange = calculateChange(
     previous.reduce((sum, row) => sum + row.amount, 0),
     totalCurrent
@@ -84,11 +89,11 @@ export default async function CapitalPage({
     ...(hasPriorYear
       ? [
           {
-            label: `$ Change (${yearRangeLabel})`,
+            label: `$ Change (${comparisonLabel})`,
             value: formatCurrency(totalChange.absolute),
           },
           {
-            label: `% Change (${yearRangeLabel})`,
+            label: `% Change (${comparisonLabel})`,
             value: formatPercent(totalChange.percent),
           },
         ]
@@ -187,12 +192,22 @@ export default async function CapitalPage({
     depth?: number;
   };
   const tableRows: TableRow[] = [];
-  for (const year of yearsDescending) {
-    const yearRows = allRows.filter((row) => row.fiscalYear === year);
+  // One group per year and amount type, so Actual or Request amounts are
+  // shown beside the Budget rather than added to it.
+  const groups = buildFinancialColumns(allRows).sort((a, b) =>
+    b.fiscalYear.localeCompare(a.fiscalYear, undefined, { numeric: true })
+  );
+  for (const group of groups) {
+    const yearRows = rowsForFinancialColumn(allRows, group);
     const yearTotal = yearRows.reduce((sum, row) => sum + row.amount, 0);
     tableRows.push({
-      id: `year-${year}`,
-      cells: [`FY${year}`, "", yearTotal, ""],
+      id: `year-${group.key}`,
+      cells: [
+        group.amountType === "budget" ? `FY${group.fiscalYear}` : group.label,
+        "",
+        yearTotal,
+        "",
+      ],
       isGroup: true,
       depth: 0,
     });

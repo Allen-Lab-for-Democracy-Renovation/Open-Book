@@ -121,7 +121,7 @@ npx prisma migrate deploy
 npm run seed
 ```
 
-The first command creates OpenBook's tables in your database, and the second fills them with a demo town called Sutton from the files in `sample-data/`. The seed only works on a database with no town in it, so it can't overwrite a real portal. Skip this step if you plan to set up your own town in this database, since the sample and your town can't share one.
+The first command creates OpenBook's tables in your database, and the second fills them with a demo town called Sutton from the CSV files in `sample-data/csv/`. The seed only works on a database with no town in it, so it can't overwrite a real portal. Skip this step if you plan to set up your own town in this database, since the sample and your town can't share one.
 
 **5. Start OpenBook.**
 
@@ -148,7 +148,7 @@ Everything from here happens in the browser. The [Guide for Finance Staff](https
 | Capital Projects | Department, Purpose/Project, Funding Source, Fiscal Year Amount | — |
 | Reserves | Fiscal Year Balance | Fund Name, Category |
 
-OpenBook treats the first row as column headers, so delete any title rows, blank rows, or totals above them first. Example files are in [`sample-data/`](sample-data/), and [DATA-FORMAT.md](DATA-FORMAT.md) explains the accepted layouts.
+OpenBook treats the first row as column headers, so delete any title rows, blank rows, or totals above them first. Example files are in [`sample-data/`](sample-data/) (the same files as CSV in `csv/` and as Excel in `xlsx/`), and [DATA-FORMAT.md](DATA-FORMAT.md) explains the accepted layouts.
 
 **4. Manage uploads** (Data tab). Download, replace, or delete any upload. Each category is stored separately, so uploading revenues doesn't affect expenses.
 

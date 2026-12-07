@@ -16,19 +16,21 @@ The staff portal is internal. Your requests, their amounts, and the finance offi
 
 ## Account setup
 
-You need an invite link from your finance office; you can't create an account without one. Ask them for one if you don't have it.
+Your finance office has to add your work email to OpenBook first and give you a one-time **setup code** (like `K7MQ-42TP`); you can't create an account on your own. Ask them if you don't have one.
 
-1. Open the invite link. It looks like `https://budget.yourtown.gov/staff/join?token=...`. The link is tied to your email address and works only once, so don't share it.
-2. Your email is filled in already. Enter your **full name**, a **password** (at least 6 characters), and your **department** (e.g. Public Works).
-3. Click **Create Account**. You're signed in and taken to your dashboard.
+1. Go to `https://budget.yourtown.gov/login` (use your town's address), enter your work email, and click **Continue**.
+2. The first time, enter your **setup code**, your **full name**, your **department** (e.g. Public Works), and a **password** (at least 12 characters; a short phrase works well).
+3. Click **Finish and sign in**. You're taken to your dashboard.
+
+If the page says **Not on the list yet**, your email hasn't been added. Ask your finance office to add it.
 
 ---
 
 ## Signing in
 
-Go to `https://budget.yourtown.gov/staff/login` (use your town's address) and enter your email and password. Bookmark the page; the public budget portal doesn't link to it.
+Go to `https://budget.yourtown.gov/login` (use your town's address), enter your email, then your password. Bookmark the page; the public budget portal doesn't link to it.
 
-Forgot your password? Ask your finance office for a reset link. Opening it lets you choose a new password.
+Forgot your password? Click **Forgot password?** on the sign-in page. Ask your finance office to reset your password; they'll give you a **reset code**. Then click **I have my reset code**, enter it, and choose a new password.
 
 ---
 
@@ -72,6 +74,6 @@ Your dashboard shows how many requests you've submitted, how many are pending, h
 
 **I made a mistake in a request.** Submitted requests can't be edited or deleted. Submit a corrected request, and tell your finance office which one replaces the old one.
 
-**My invite link says it's invalid or already used.** Each link works once. If you've already created your account, sign in at `/staff/login` instead. Otherwise, ask your finance office for a new invite.
+**The sign-in page says "Not on the list yet."** Your email hasn't been added, or was added with a different spelling. Ask your finance office to add the exact address you're using.
 
 **Can I submit for another department?** The form accepts any department name, but submit only for your own. The finance office can see who submitted each request.

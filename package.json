@@ -7,9 +7,10 @@
     "build": "prisma migrate deploy && next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test src/lib/financial-series.test.ts",
+    "test": "tsx --test src/lib/financial-series.test.ts src/lib/auth-core.test.ts",
     "seed": "npx tsx prisma/seed.ts",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "reset-password": "tsx prisma/reset-password.ts"
   },
   "prisma": {
     "seed": "npx tsx prisma/seed.ts"
@@ -27,7 +28,6 @@
     "react-chartjs-2": "^5.3.1",
     "react-dom": "19.2.4",
     "react-dropzone": "^15.0.0",
-    "resend": "^6.12.4",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {

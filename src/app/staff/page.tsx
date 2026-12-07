@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 
 export default async function StaffDashboardPage() {
   const staff = await getCurrentStaff();
-  if (!staff) redirect("/staff/login");
+  if (!staff) redirect("/login");
 
   const requests = await prisma.capitalRequest.findMany({
     where: { staffUserId: staff.id },

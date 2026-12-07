@@ -1,29 +1,17 @@
-import { randomBytes, scryptSync, timingSafeEqual } from "crypto";
+import { randomBytes } from "crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { hashToken } from "@/lib/auth-core";
 
 const SESSION_COOKIE = "openbook_session";
 const SESSION_MAX_AGE = 60 * 60 * 24 * 7; // 7 days
-
-export function hashPassword(password: string): string {
-  const salt = randomBytes(16).toString("hex");
-  const hash = scryptSync(password, salt, 64).toString("hex");
-  return `${salt}:${hash}`;
-}
-
-export function verifyPassword(password: string, stored: string): boolean {
-  const [salt, hash] = stored.split(":");
-  const hashBuffer = Buffer.from(hash, "hex");
-  const derivedBuffer = scryptSync(password, salt, 64);
-  return timingSafeEqual(hashBuffer, derivedBuffer);
-}
 
 export async function createSession(userId: string): Promise<string> {
   const token = randomBytes(32).toString("hex");
   await prisma.session.create({
     data: {
-      token,
+      token: hashToken(token),
       userId,
       expiresAt: new Date(Date.now() + SESSION_MAX_AGE * 1000),
     },
@@ -32,17 +20,17 @@ export async function createSession(userId: string): Promise<string> {
 }
 
 export async function getSession(token: string): Promise<{ userId: string } | null> {
-  const session = await prisma.session.findUnique({ where: { token } });
+  const session = await prisma.session.findUnique({ where: { token: hashToken(token) } });
   if (!session) return null;
   if (new Date() > session.expiresAt) {
-    await prisma.session.delete({ where: { token } });
+    await prisma.session.delete({ where: { id: session.id } }).catch(() => {});
     return null;
   }
   return { userId: session.userId };
 }
 
 export async function deleteSession(token: string): Promise<void> {
-  await prisma.session.delete({ where: { token } }).catch(() => {});
+  await prisma.session.delete({ where: { token: hashToken(token) } }).catch(() => {});
 }
 
 export async function setSessionCookie(token: string) {
@@ -73,9 +61,12 @@ export async function getCurrentUser() {
   if (!session) return null;
   const user = await prisma.adminUser.findUnique({
     where: { id: session.userId },
-    select: { id: true, email: true, name: true },
+    select: { id: true, email: true, name: true, passwordHash: true },
   });
-  return user;
+  // A session only exists after setup, but a password reset since then
+  // clears passwordHash and should end access.
+  if (!user || !user.passwordHash) return null;
+  return { id: user.id, email: user.email, name: user.name ?? user.email };
 }
 
 /**

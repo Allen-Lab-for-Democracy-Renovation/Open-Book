@@ -157,18 +157,23 @@ On your own server, these go in `.env`. On Vercel, Railway, or Render, add them 
 | --- | --- | --- |
 | `DATABASE_URL` | Yes | Your Postgres connection string (the pooled one, if you have two). |
 | `DIRECT_URL` | No | The direct connection string, if your provider gave you a pooled/direct pair. Used to update the database tables. |
-| `RESEND_API_KEY` | No | A [Resend](https://resend.com) key for emailing the admin a verification link. Without it, the link is written to the server log, and nothing depends on it. |
-| `NEXT_PUBLIC_APP_URL` | No | Your public address, e.g. `https://budget.yourtown.gov`, used in email links. |
+| `OPENBOOK_ADMIN_EMAIL` | No | If set, only this email can create the first admin account. |
 
-OpenBook doesn't email staff invites or password resets; admins copy those links and send them themselves.
+OpenBook doesn't send email. Admins add people by email on the **Users** tab and give each one a one-time setup code; the person uses it to set their own password the first time they sign in.
 
 ---
 
 ## First admin account
 
-As soon as your site is live with HTTPS, go to `https://budget.yourtown.gov/admin/register` and enter a name (e.g. "Finance Department"), an email, and a password of at least 8 characters. You're signed in immediately.
+As soon as your site is live with HTTPS, go to `https://budget.yourtown.gov/admin/register` and enter a name (e.g. "Finance Department"), an email, and a password of at least 12 characters. You're signed in immediately.
 
-The first person to register becomes the administrator. After that, the page is locked, and only a signed-in admin can create another admin account.
+The first person to register becomes the administrator. After that, the page is locked; admins add everyone else on the **Users** tab.
+
+If the only admin ever forgets their password, run this from the project folder with the site's `DATABASE_URL` set. It prints a one-time reset code; they enter it after **Forgot password?** on the sign-in page and choose a new password:
+
+```bash
+npm run reset-password -- finance@yourtown.gov
+```
 
 ---
 
@@ -177,10 +182,10 @@ The first person to register becomes the administrator. After that, the page is 
 Give your finance staff:
 
 - The public portal: `https://budget.yourtown.gov`
-- The admin login: `https://budget.yourtown.gov/admin/login`
+- The sign-in page: `https://budget.yourtown.gov/login`
 - The admin email and password
 
-Point them to the [Guide for Finance Staff](Guide-for-Finance-Staff). If the admin later changes hands, they can use the **Transfer** tab in the admin panel without your help.
+Point them to the [Guide for Finance Staff](Guide-for-Finance-Staff). If the admin later changes hands, they can add their successor on the **Users** tab without your help.
 
 ---
 

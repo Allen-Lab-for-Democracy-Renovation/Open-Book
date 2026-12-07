@@ -31,7 +31,6 @@ export async function POST(request: Request) {
       name,
       slug,
       primaryColor: primaryColor || "#1e40af",
-      inviteCode: "",
     },
   });
 

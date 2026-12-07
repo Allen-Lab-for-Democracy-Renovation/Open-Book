@@ -41,7 +41,7 @@ It was built for Massachusetts municipalities and reads UMAS exports, but it wor
 
 ![The column mapping step, with each spreadsheet column matched to an OpenBook field](docs/screenshots/admin-column-mapping.png)
 
-**For department staff (optional, internal).** Staff the admin invites can submit capital expenditure requests through a password-protected `/staff` portal, and the finance office reviews them in the admin dashboard. Requests are never shown to the public.
+**For department staff (optional, internal).** Staff the admin adds can submit capital expenditure requests through a password-protected `/staff` portal, and the finance office reviews them in the admin dashboard. Requests are never shown to the public.
 
 ## Requirements and cost
 
@@ -135,7 +135,7 @@ This also creates or updates the database tables, so you don't need any other se
 
 Everything from here happens in the browser. The [Guide for Finance Staff](https://github.com/Allen-Lab-for-Democracy-Renovation/Open-Book/wiki/Guide-for-Finance-Staff) covers each step in detail.
 
-**1. Create the admin account** at `/admin/register`. The first person to register becomes the admin and is signed in immediately. After that, registration is locked: only a signed-in admin can create another admin account. Sign in later at `/admin/login`.
+**1. Create the admin account** at `/admin/register`. The first person to register becomes the admin and is signed in immediately. After that, registration is locked: admins add everyone else on the **Users** tab. Everyone signs in at `/login`.
 
 **2. Fill in Settings** (`/admin/setup`): town name, brand color, logo (PNG, JPEG, or WebP), contact email, and an "About" blurb. The first save creates your portal's address from the town name: "Anytown" becomes `/anytown`. That address stays the same even if you rename the town later, so links don't break.
 
@@ -162,9 +162,8 @@ OpenBook treats the first row as column headers, so delete any title rows, blank
 
 **Internal-only tabs.** Nothing in these tabs appears on the public portal:
 
-- **Users:** invite department staff to the `/staff` portal. Staff can't sign up on their own. Each invite or password reset is a single-use link that's copied to your clipboard for you to send yourself; OpenBook doesn't email it. You can restrict invites to certain email domains (e.g. `@yourtown.gov`).
+- **Users:** add admins and department staff by email. Nobody can sign up on their own. Adding someone gives you a one-time **setup code** to pass on yourself; they sign in at `/login` with their email and the code, choose their name and password, and change from **Pending** to **On platform**. **Reset password** signs someone out and gives you a **reset code** for them to choose a new password; **Remove** ends their access. Codes work once and expire after 7 days. OpenBook never sends email. You can restrict the list to certain email domains (e.g. `@yourtown.gov`).
 - **Requests:** review staff capital requests and mark each one Under Review, Recommended, Approved, or Denied, with notes the submitter can see. Don't confuse these with the public **Capital** tab, which shows the capital projects you uploaded.
-- **Transfer:** hand the admin account to a successor. It creates their account and deletes yours, and keeps all portal data.
 
 ## Deployment
 
@@ -201,14 +200,14 @@ Use a process manager such as `pm2` to keep it running, and a reverse proxy (ngi
 | --- | --- | --- |
 | `DATABASE_URL` | Yes | Postgres connection string used by the app. |
 | `DIRECT_URL` | No | Direct (non-pooled) connection string, used for database migrations when `DATABASE_URL` is pooled. |
-| `RESEND_API_KEY` | No | [Resend](https://resend.com) key for sending the new-admin verification email. Without it, the link is printed to the server log instead. |
-| `NEXT_PUBLIC_APP_URL` | No | The site's public URL (e.g. `https://budget.yourtown.gov`), used in email links. Defaults to `http://localhost:3000`. |
+| `OPENBOOK_ADMIN_EMAIL` | No | If set, only this email can create the first admin account. |
 
 ## Troubleshooting
 
 - **`command not found: node` or `npm`:** install Node.js from [nodejs.org](https://nodejs.org), then close and reopen the terminal.
 - **Admin registration fails or pages show 500 errors:** usually the database is missing or out of date. Check that `DATABASE_URL` is correct, then rerun `npm run dev` locally or redeploy, which applies any pending database migrations.
 - **Pooled databases (Neon, Supabase):** use the pooled string for `DATABASE_URL` and the direct string for `DIRECT_URL`.
+- **Forgot password:** another admin clicks **Reset password** next to your name on the **Users** tab and gives you the reset code; enter it after **Forgot password?** on the sign-in page. If you're the only admin, run `npm run reset-password -- you@yourtown.gov` with the site's `DATABASE_URL`; it prints the code.
 - **Upload shows the wrong columns:** remove title rows, blank rows, or merged cells above the header row.
 - **Upload saves 0 rows:** make sure your dollar column is mapped to **Fiscal Year Amount** and has a fiscal year set.
 - **Port 3000 is already in use:** close the other program, or run `npm run dev -- --port 3001` and open <http://localhost:3001>.
@@ -217,7 +216,7 @@ For more fixes, see the troubleshooting sections of the [IT](https://github.com/
 
 ## Development
 
-**Stack:** Next.js 16 (App Router), React 19, Postgres via Prisma 7 (`pg` adapter), Tailwind CSS 4, Chart.js, PapaParse and SheetJS for file import. Passwords are hashed with scrypt, and sessions use HTTP-only cookies.
+**Stack:** Next.js 16 (App Router), React 19, Postgres via Prisma 7 (`pg` adapter), Tailwind CSS 4, Chart.js, PapaParse and SheetJS for file import. Passwords are hashed with scrypt, sessions use HTTP-only cookies (stored hashed), and sign-in is rate limited.
 
 ```
 src/app/[townSlug]/   public town portal

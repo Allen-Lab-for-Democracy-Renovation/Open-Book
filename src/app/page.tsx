@@ -121,7 +121,7 @@ export default async function HomePage() {
                 </p>
                 <div className="flex flex-wrap gap-2 mt-2.5">
                   <Link
-                    href="/admin/login"
+                    href="/login"
                     className="inline-flex items-center px-3 py-1.5 bg-gray-900 text-white rounded-md text-xs font-display font-medium hover:bg-gray-800 transition-colors"
                   >
                     Sign In to Admin
@@ -147,20 +147,15 @@ export default async function HomePage() {
                 </h3>
                 <p className="text-sm text-gray-600 leading-relaxed flex-1">
                   Submit capital expenditure requests and track their approval
-                  status. Ask your administrator for the town slug.
+                  status. Ask your administrator to add your email, then sign
+                  in with it.
                 </p>
                 <div className="flex flex-wrap gap-2 mt-2.5">
                   <Link
-                    href="/staff/login"
+                    href="/login"
                     className="inline-flex items-center px-3 py-1.5 border border-gray-200 text-gray-600 rounded-md text-xs font-display font-medium hover:bg-gray-50 transition-colors"
                   >
                     Staff Portal Sign In
-                  </Link>
-                  <Link
-                    href="/staff/register"
-                    className="inline-flex items-center text-xs text-gray-500 hover:text-gray-700 transition-colors underline underline-offset-2"
-                  >
-                    Create Staff Account
                   </Link>
                 </div>
               </div>

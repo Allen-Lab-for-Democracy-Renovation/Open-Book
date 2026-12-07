@@ -1,77 +1,66 @@
 import { NextResponse } from "next/server";
-import { randomUUID } from "crypto";
 import { prisma } from "@/lib/db";
-import { hashPassword, createSession, setSessionCookie, getCurrentUser } from "@/lib/auth";
-import { sendVerificationEmail, emailEnabled } from "@/lib/email";
+import { hashPassword, isValidEmail, normalizeEmail, validatePassword } from "@/lib/auth-core";
+import { RATE_LIMIT_WINDOW_MS, clientIp, rateLimit } from "@/lib/rate-limit";
+import { createSession, setSessionCookie } from "@/lib/auth";
 
-// Lets the register page find out, before showing a form, whether a new
-// admin can be created right now: always for the very first account, and
-// otherwise only while an existing admin is signed in.
+// Creates the portal's FIRST admin and signs them in. Everyone after that is
+// added to the list on the Users page and sets up their account at sign-in.
+// Set OPENBOOK_ADMIN_EMAIL to allow only that address to claim the first
+// account.
+
 export async function GET() {
-  const adminCount = await prisma.adminUser.count();
-  if (adminCount === 0) {
-    return NextResponse.json({ open: true, firstAdmin: true });
-  }
-  const currentUser = await getCurrentUser();
-  return NextResponse.json({ open: Boolean(currentUser), firstAdmin: false });
+  return NextResponse.json({ open: (await prisma.adminUser.count()) === 0 });
 }
 
 export async function POST(request: Request) {
-  const body = await request.json();
-  const { email, password, name } = body;
+  const body = await request.json().catch(() => ({}));
+  const email = normalizeEmail(body.email);
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+  const password = body.password;
 
-  if (!email || !password || !name) {
+  if (!email || !name || !password) {
+    return NextResponse.json({ error: "All fields are required" }, { status: 400 });
+  }
+  if (!isValidEmail(email)) {
+    return NextResponse.json({ error: "Enter a valid email address" }, { status: 400 });
+  }
+  const passwordError = validatePassword(password);
+  if (passwordError) {
+    return NextResponse.json({ error: passwordError }, { status: 400 });
+  }
+
+  const allowed = normalizeEmail(process.env.OPENBOOK_ADMIN_EMAIL);
+  if (allowed && email !== allowed) {
     return NextResponse.json(
-      { error: "All fields are required" },
-      { status: 400 }
+      { error: "This portal only accepts its first admin account from the address configured by your IT department." },
+      { status: 403 }
     );
   }
 
-  const adminCount = await prisma.adminUser.count();
-
-  if (adminCount > 0) {
-    const currentUser = await getCurrentUser();
-    if (!currentUser) {
-      return NextResponse.json(
-        { error: "Registration is closed. An existing admin must create new accounts." },
-        { status: 403 }
-      );
-    }
+  if (!(await rateLimit(`register:ip:${clientIp(request)}`, 10, RATE_LIMIT_WINDOW_MS))) {
+    return NextResponse.json({ error: "Too many attempts. Please wait and try again." }, { status: 429 });
   }
 
-  const existing = await prisma.adminUser.findUnique({ where: { email } });
-  if (existing) {
-    return NextResponse.json(
-      { error: "An account with this email already exists" },
-      { status: 409 }
-    );
-  }
-
-  const verificationToken = randomUUID();
-
-  const user = await prisma.adminUser.create({
-    data: {
-      email,
-      passwordHash: hashPassword(password),
-      name,
-      verificationToken,
+  // Serializable, so two people submitting at once can't both become the
+  // first admin.
+  const user = await prisma.$transaction(
+    async (tx) => {
+      if ((await tx.adminUser.count()) > 0) return null;
+      return tx.adminUser.create({
+        data: { email, name, passwordHash: hashPassword(password), joinedAt: new Date() },
+      });
     },
-  });
-
-  if (adminCount === 0) {
-    const token = await createSession(user.id);
-    await setSessionCookie(token);
-  }
-
-  await sendVerificationEmail(email, name, verificationToken);
-
-  return NextResponse.json(
-    {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      emailSent: emailEnabled,
-    },
-    { status: 201 }
+    { isolationLevel: "Serializable" }
   );
+
+  if (!user) {
+    return NextResponse.json(
+      { error: "Registration is closed. Ask an existing admin to add you." },
+      { status: 403 }
+    );
+  }
+
+  await setSessionCookie(await createSession(user.id));
+  return NextResponse.json({ email: user.email }, { status: 201 });
 }

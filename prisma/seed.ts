@@ -49,7 +49,6 @@ async function main() {
       name: "Sutton",
       slug: "sutton",
       primaryColor: "#3f6522",
-      inviteCode: "sutton-pilot",
       published: true,
     },
   });

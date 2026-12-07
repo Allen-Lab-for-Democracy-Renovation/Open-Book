@@ -1,38 +1,34 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getSession } from "@/lib/auth";
+import { getStaffSession } from "@/lib/staff-auth";
+
+// Pages under /admin and /staff that anyone can open: the old sign-in
+// addresses (they redirect to /login) and first-admin registration. API
+// routes check sign-in themselves.
+const PUBLIC_PAGES = new Set([
+  "/admin/login",
+  "/admin/register",
+  "/staff/login",
+  "/staff/register",
+  "/staff/join",
+]);
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  if (PUBLIC_PAGES.has(pathname)) return NextResponse.next();
 
-  // Only protect /admin routes (except login and register)
-  if (!pathname.startsWith("/admin")) {
-    return NextResponse.next();
-  }
+  const signedIn = pathname.startsWith("/admin")
+    ? await hasSession(request.cookies.get("openbook_session")?.value, getSession)
+    : await hasSession(request.cookies.get("openbook_staff_session")?.value, getStaffSession);
 
-  // Allow login and register pages without auth
-  if (
-    pathname === "/admin/login" ||
-    pathname === "/admin/register" ||
-    pathname.startsWith("/api/auth/")
-  ) {
-    return NextResponse.next();
-  }
+  return signedIn ? NextResponse.next() : NextResponse.redirect(new URL("/login", request.url));
+}
 
-  // Check for session cookie
-  const token = request.cookies.get("openbook_session")?.value;
-  if (!token) {
-    return NextResponse.redirect(new URL("/admin/login", request.url));
-  }
-
-  const session = await getSession(token);
-  if (!session) {
-    return NextResponse.redirect(new URL("/admin/login", request.url));
-  }
-
-  return NextResponse.next();
+async function hasSession(token: string | undefined, lookup: (token: string) => Promise<unknown>) {
+  return Boolean(token && (await lookup(token)));
 }
 
 export const config = {
-  matcher: ["/admin/:path*"],
+  matcher: ["/admin/:path*", "/staff/:path*"],
 };

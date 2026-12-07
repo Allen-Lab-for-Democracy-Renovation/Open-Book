@@ -1,6 +1,7 @@
 // The list of people allowed to use OpenBook. An admin adds an email (as an
-// admin or staff member); the person becomes active the first time they sign
-// in and choose a name and password.
+// admin or staff member) and gives the person a one-time setup code; the
+// person becomes active the first time they sign in with it and choose a name
+// and password.
 
 import { prisma } from "@/lib/db";
 
@@ -14,6 +15,8 @@ export interface Person {
   department: string | null;
   passwordHash: string | null;
   joinedAt: Date | null;
+  setupCodeHash: string | null;
+  setupCodeExpiresAt: Date | null;
   createdAt: Date;
 }
 
@@ -34,15 +37,22 @@ export async function findPerson(email: string): Promise<Person | null> {
   return null;
 }
 
-/** Shape sent to the admin Users page. */
-export function serializePerson(person: Person) {
+/** Shape sent to the admin Users page. Never includes the code itself. */
+export function serializePerson(person: Person, now = new Date()) {
+  const pending = isPending(person);
   return {
     role: person.role,
     id: person.id,
     email: person.email,
     name: person.name,
     department: person.department,
-    status: isPending(person) ? (person.joinedAt ? "reset" : "pending") : "active",
+    status: pending ? (person.joinedAt ? "reset" : "pending") : "active",
+    // Only meaningful while pending: when their code stops working, or null
+    // if they have no usable code and the admin needs to make a new one.
+    codeExpiresAt:
+      pending && person.setupCodeHash && person.setupCodeExpiresAt && person.setupCodeExpiresAt > now
+        ? person.setupCodeExpiresAt
+        : null,
     joinedAt: person.joinedAt,
     createdAt: person.createdAt,
   };

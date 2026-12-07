@@ -36,13 +36,17 @@ model Town {
 // they sign in for the first time and choose a name and password, name and
 // passwordHash are null and they show as "Pending" on the Users page. Resetting
 // someone's password clears passwordHash so they choose a new one at next
-// sign-in.
+// sign-in. Either way they need the one-time setup code the admin gave them.
 model AdminUser {
   id           String    @id @default(cuid())
   email        String    @unique
   passwordHash String?
   name         String?
   joinedAt     DateTime? // first completed setup
+  // One-time code (hashed) the person needs to choose a password; see
+  // src/lib/setup-code.ts. Set when added and when their password is reset.
+  setupCodeHash      String?
+  setupCodeExpiresAt DateTime?
   createdAt    DateTime  @default(now())
   sessions     Session[]
 }
@@ -184,6 +188,8 @@ model StaffUser {
   name         String?
   department   String?
   joinedAt     DateTime?
+  setupCodeHash      String?
+  setupCodeExpiresAt DateTime?
   createdAt    DateTime  @default(now())
 
   sessions        StaffSession[]

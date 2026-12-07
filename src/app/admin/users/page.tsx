@@ -13,12 +13,12 @@ const STATUS: Record<PersonSummary["status"], { label: string; className: string
   pending: {
     label: "Pending",
     className: "bg-amber-50 text-amber-800 border-amber-200",
-    help: "Added, but hasn't signed in yet",
+    help: "Added; signs in with their email and setup code",
   },
   reset: {
     label: "Password reset",
     className: "bg-amber-50 text-amber-800 border-amber-200",
-    help: "Will choose a new password at next sign-in",
+    help: "Chooses a new password with their reset code",
   },
   active: {
     label: "On platform",
@@ -35,6 +35,8 @@ export default function UsersPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const [issuedCode, setIssuedCode] = useState<IssuedCode | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"staff" | "admin">("staff");
@@ -75,10 +77,16 @@ export default function UsersPage() {
     setTimeout(() => setSuccess(""), 5000);
   };
 
+  const showCode = (person: { email: string }, code: string, reset: boolean) => {
+    setCopied(false);
+    setIssuedCode({ email: person.email, code, reset });
+  };
+
   async function act(key: string, request: () => Promise<Response>, done: (data: Record<string, unknown>) => void) {
     setBusy(key);
     setError("");
     setSuccess("");
+    setIssuedCode(null);
     try {
       const res = await request();
       const data = await res.json().catch(() => ({}));
@@ -105,9 +113,9 @@ export default function UsersPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ email, role, department: role === "staff" ? department : undefined }),
         }),
-      async () => {
+      async (data) => {
         await load();
-        notify(`Added ${email.trim().toLowerCase()}. Tell them to sign in at this site with that email to set up their account.`);
+        showCode(data.person as PersonSummary, data.setupCode as string, false);
         setEmail("");
         setDepartment("");
       }
@@ -115,21 +123,35 @@ export default function UsersPage() {
     setAdding(false);
   };
 
-  const resetPassword = (person: PersonSummary) => {
+  /** Reset password (for someone on platform) or a replacement code (for
+   *  someone pending). Either way the admin gets a new code to pass on. */
+  const issueCode = (person: PersonSummary) => {
+    const active = person.status === "active";
     if (
+      active &&
       !confirm(
-        `Reset the password for ${person.name || person.email}? They'll be signed out, and the next time they sign in with ${person.email} they'll choose a new password.`
+        `Reset the password for ${person.name || person.email}? They'll be signed out right away and will need the reset code you get next to choose a new password.`
       )
     )
       return;
     act(
       person.id,
       () => fetch(`/api/people/${person.role}/${person.id}/reset`, { method: "POST" }),
-      async () => {
+      async (data) => {
         await load();
-        notify(`Password reset. Tell ${person.name || person.email} to sign in with their email to choose a new one.`);
+        showCode(person, data.setupCode as string, person.status !== "pending");
       }
     );
+  };
+
+  const copyCode = async () => {
+    if (!issuedCode) return;
+    try {
+      await navigator.clipboard.writeText(issuedCode.code);
+      setCopied(true);
+    } catch {
+      // The code is on screen to copy by hand.
+    }
   };
 
   const remove = (person: PersonSummary) => {
@@ -206,6 +228,12 @@ export default function UsersPage() {
           in at this site with that email: the first time, they choose their name and password,
           and they show as <strong>On platform</strong> here.
         </p>
+        <p className="mt-2">
+          Each time you add someone or reset their password, OpenBook gives you a one-time{" "}
+          <strong>code</strong>. Pass it on yourself (in person, by phone or by message); they
+          need it, along with their email, to choose a password. Codes work once and expire
+          after 7 days.
+        </p>
       </HelpBox>
 
       {error && (
@@ -217,6 +245,39 @@ export default function UsersPage() {
         <p className="text-sm text-emerald-700" role="status">
           {success}
         </p>
+      )}
+      {issuedCode && (
+        <div role="status" className="bg-emerald-50 border border-emerald-200 rounded-lg p-4 space-y-3">
+          <p className="text-sm text-emerald-950">
+            {issuedCode.reset ? "Password reset for " : "Added "}
+            <strong className="break-words">{issuedCode.email}</strong>. Give them this{" "}
+            {issuedCode.reset ? "reset" : "setup"} code:
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <code className="text-2xl font-mono font-semibold tracking-widest bg-white border border-emerald-200 rounded-md px-4 py-2">
+              {issuedCode.code}
+            </code>
+            <button
+              type="button"
+              onClick={copyCode}
+              className="px-3 py-2 bg-white border border-gray-300 rounded-md text-sm font-medium hover:bg-gray-50"
+            >
+              {copied ? "Copied" : "Copy code"}
+            </button>
+          </div>
+          <p className="text-xs text-emerald-900">
+            They go to this site&apos;s <strong>/login</strong> page, enter their email, then this
+            code. It works once and expires in 7 days. You won&apos;t see it again; if it&apos;s
+            lost, create a new one from the list below.
+          </p>
+          <button
+            type="button"
+            onClick={() => setIssuedCode(null)}
+            className="text-xs text-emerald-900 underline"
+          >
+            Done
+          </button>
+        </div>
       )}
 
       <form onSubmit={addPerson} className="bg-white border border-gray-200 rounded-lg p-4 space-y-3">
@@ -288,14 +349,14 @@ export default function UsersPage() {
               <li key={`${person.role}-${person.id}`} className="bg-white border border-gray-200 rounded-lg p-4">
                 <div className="flex items-start justify-between gap-3">
                   <PersonName person={person} self={view.self} />
-                  <StatusBadge status={person.status} />
+                  <StatusBadge person={person} />
                 </div>
                 <p className="text-xs text-gray-500 mt-2">
                   {person.role === "admin" ? "Admin" : "Staff"} · Added{" "}
                   {new Date(person.createdAt).toLocaleDateString()}
                 </p>
                 <div className="flex gap-4 mt-3 text-sm">
-                  <PersonActions view={view} person={person} busy={busy} onReset={resetPassword} onRemove={remove} />
+                  <PersonActions view={view} person={person} busy={busy} onReset={issueCode} onRemove={remove} />
                 </div>
               </li>
             );
@@ -327,13 +388,13 @@ export default function UsersPage() {
                     </td>
                     <td className="px-4 py-3 text-gray-700">{person.role === "admin" ? "Admin" : "Staff"}</td>
                     <td className="px-4 py-3">
-                      <StatusBadge status={person.status} />
+                      <StatusBadge person={person} />
                     </td>
                     <td className="px-4 py-3 text-gray-500 whitespace-nowrap">
                       {new Date(person.createdAt).toLocaleDateString()}
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap space-x-3">
-                      <PersonActions view={view} person={person} busy={busy} onReset={resetPassword} onRemove={remove} />
+                      <PersonActions view={view} person={person} busy={busy} onReset={issueCode} onRemove={remove} />
                     </td>
                   </tr>
                 );
@@ -403,6 +464,12 @@ export default function UsersPage() {
   );
 }
 
+interface IssuedCode {
+  email: string;
+  code: string;
+  reset: boolean;
+}
+
 interface PersonView {
   self: boolean;
   lastActiveAdmin: boolean;
@@ -422,8 +489,8 @@ function PersonName({ person, self }: { person: PersonSummary; self: boolean }) 
   );
 }
 
-function StatusBadge({ status }: { status: PersonSummary["status"] }) {
-  const s = STATUS[status];
+function StatusBadge({ person }: { person: PersonSummary }) {
+  const s = STATUS[person.status];
   return (
     <span className="shrink-0">
       <span
@@ -433,6 +500,13 @@ function StatusBadge({ status }: { status: PersonSummary["status"] }) {
         {s.label}
       </span>
       <span className="sr-only">: {s.help}</span>
+      {person.status !== "active" && (
+        <span className={`block text-xs mt-1 ${person.codeExpiresAt ? "text-gray-500" : "text-red-700"}`}>
+          {person.codeExpiresAt
+            ? `Code expires ${new Date(person.codeExpiresAt).toLocaleDateString()}`
+            : "No valid code: create a new one"}
+        </span>
+      )}
     </span>
   );
 }
@@ -452,14 +526,16 @@ function PersonActions({
 }) {
   return (
     <>
-      {person.status === "active" && !view.self && (
+      {!view.self && (
         <button
           onClick={() => onReset(person)}
           disabled={busy === person.id}
           className="text-blue-600 hover:text-blue-800 disabled:opacity-50"
-          aria-label={`Reset password for ${view.label}`}
+          aria-label={
+            person.status === "active" ? `Reset password for ${view.label}` : `Create a new code for ${view.label}`
+          }
         >
-          Reset password
+          {person.status === "active" ? "Reset password" : "New code"}
         </button>
       )}
       {view.lastActiveAdmin ? (

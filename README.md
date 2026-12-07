@@ -162,7 +162,7 @@ OpenBook treats the first row as column headers, so delete any title rows, blank
 
 **Internal-only tabs.** Nothing in these tabs appears on the public portal:
 
-- **Users:** add admins and department staff by email. Nobody can sign up on their own. Each person shows as **Pending** until they first sign in at `/login` with that email and choose their name and password, then **On platform**. **Reset password** signs someone out so they choose a new password at next sign-in; **Remove** ends their access. OpenBook never sends email. You can restrict the list to certain email domains (e.g. `@yourtown.gov`).
+- **Users:** add admins and department staff by email. Nobody can sign up on their own. Adding someone gives you a one-time **setup code** to pass on yourself; they sign in at `/login` with their email and the code, choose their name and password, and change from **Pending** to **On platform**. **Reset password** signs someone out and gives you a **reset code** for them to choose a new password; **Remove** ends their access. Codes work once and expire after 7 days. OpenBook never sends email. You can restrict the list to certain email domains (e.g. `@yourtown.gov`).
 - **Requests:** review staff capital requests and mark each one Under Review, Recommended, Approved, or Denied, with notes the submitter can see. Don't confuse these with the public **Capital** tab, which shows the capital projects you uploaded.
 
 ## Deployment
@@ -207,7 +207,7 @@ Use a process manager such as `pm2` to keep it running, and a reverse proxy (ngi
 - **`command not found: node` or `npm`:** install Node.js from [nodejs.org](https://nodejs.org), then close and reopen the terminal.
 - **Admin registration fails or pages show 500 errors:** usually the database is missing or out of date. Check that `DATABASE_URL` is correct, then rerun `npm run dev` locally or redeploy, which applies any pending database migrations.
 - **Pooled databases (Neon, Supabase):** use the pooled string for `DATABASE_URL` and the direct string for `DIRECT_URL`.
-- **Forgot password:** another admin clicks **Reset password** next to your name on the **Users** tab. If you're the only admin, run `npm run reset-password -- you@yourtown.gov` with the site's `DATABASE_URL`.
+- **Forgot password:** another admin clicks **Reset password** next to your name on the **Users** tab and gives you the reset code; enter it after **Forgot password?** on the sign-in page. If you're the only admin, run `npm run reset-password -- you@yourtown.gov` with the site's `DATABASE_URL`; it prints the code.
 - **Upload shows the wrong columns:** remove title rows, blank rows, or merged cells above the header row.
 - **Upload saves 0 rows:** make sure your dollar column is mapped to **Fiscal Year Amount** and has a fiscal year set.
 - **Port 3000 is already in use:** close the other program, or run `npm run dev -- --port 3001` and open <http://localhost:3001>.

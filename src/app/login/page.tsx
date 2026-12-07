@@ -8,7 +8,8 @@ import { PASSWORD_MIN_LENGTH } from "@/lib/password-rules";
 type Step =
   | { kind: "email" }
   | { kind: "password" }
-  | { kind: "setup"; role: "admin" | "staff"; department: string | null }
+  | { kind: "forgot" }
+  | { kind: "setup"; role: "admin" | "staff"; reset: boolean }
   | { kind: "unknown" };
 
 async function post(url: string, body: object) {
@@ -22,15 +23,16 @@ async function post(url: string, body: object) {
 
 /**
  * One sign-in page for admins and staff. Step 1 asks for an email. If the
- * person has an account, step 2 asks for their password; if an admin has
- * added them but they haven't signed in yet (or their password was reset),
- * step 2 is choosing a name and password.
+ * person has an account, step 2 asks for their password. If an admin has
+ * added them but they haven't signed in yet, or reset their password, step 2
+ * asks for the one-time code the admin gave them and a new password.
  */
 export default function LoginPage() {
   const [step, setStep] = useState<Step>({ kind: "email" });
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [department, setDepartment] = useState("");
   const [error, setError] = useState("");
@@ -55,18 +57,28 @@ export default function LoginPage() {
     }
   };
 
-  const checkEmail = (e: React.FormEvent) => {
-    e.preventDefault();
+  /** Asks the server where this email stands. From the forgot-password
+   *  step, an account that hasn't been reset yet gets an explanation. */
+  const lookUp = (fromForgot: boolean) =>
     run(async () => {
       const { ok, data } = await post("/api/auth/check", { email });
       if (!ok) return setError(data.error || "Couldn't check that email.");
-      if (data.status === "password") setStep({ kind: "password" });
-      else if (data.status === "setup") {
+      if (data.status === "setup") {
         setName(data.name || "");
         setDepartment(data.department || "");
-        setStep({ kind: "setup", role: data.role, department: data.department });
+        setStep({ kind: "setup", role: data.role, reset: data.reset });
+      } else if (data.status === "password") {
+        if (fromForgot) {
+          setError(
+            "Your password hasn't been reset yet. Ask your administrator to click Reset password next to your name, then try again."
+          );
+        } else setStep({ kind: "password" });
       } else setStep({ kind: "unknown" });
     });
+
+  const checkEmail = (e: React.FormEvent) => {
+    e.preventDefault();
+    lookUp(false);
   };
 
   const signIn = (e: React.FormEvent) => {
@@ -82,7 +94,7 @@ export default function LoginPage() {
     e.preventDefault();
     if (password !== confirm) return setError("Passwords don't match.");
     run(async () => {
-      const { ok, data } = await post("/api/auth/setup", { email, name, password, department });
+      const { ok, data } = await post("/api/auth/setup", { email, code, name, password, department });
       if (!ok) return setError(data.error || "Couldn't set up your account.");
       window.location.assign(data.redirect);
     });
@@ -92,6 +104,7 @@ export default function LoginPage() {
     setStep({ kind: "email" });
     setPassword("");
     setConfirm("");
+    setCode("");
     setError("");
   };
 
@@ -173,20 +186,79 @@ export default function LoginPage() {
               {busy ? "Signing in..." : "Sign in"}
             </button>
           </form>
-          <p className="text-xs text-gray-500 text-center mt-6">
-            Forgot your password? Ask an OpenBook administrator to reset it. Then come back
-            here and choose a new one.
+          <p className="text-sm text-center mt-6">
+            <button
+              type="button"
+              onClick={() => {
+                setError("");
+                setStep({ kind: "forgot" });
+              }}
+              className="text-blue-600 hover:underline"
+            >
+              Forgot password?
+            </button>
           </p>
+        </>
+      )}
+
+      {step.kind === "forgot" && (
+        <>
+          <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-center outline-none">
+            Forgot your password?
+          </h1>
+          {emailLine}
+          <div className="space-y-4 text-sm text-gray-700">
+            <p>
+              Ask one of your town&apos;s OpenBook administrators to reset your password. They&apos;ll
+              give you a <strong>reset code</strong>.
+            </p>
+            <p>Once you have it, continue here to enter the code and choose a new password.</p>
+            {errorText}
+            <button type="button" onClick={() => lookUp(true)} disabled={busy} className={buttonClass}>
+              {busy ? "Checking..." : "I have my reset code"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setError("");
+                setStep({ kind: "password" });
+              }}
+              className="w-full text-sm text-gray-600 hover:underline"
+            >
+              Back to sign in
+            </button>
+          </div>
         </>
       )}
 
       {step.kind === "setup" && (
         <>
           <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-center outline-none">
-            Set up your account
+            {step.reset ? "Choose a new password" : "Set up your account"}
           </h1>
           {emailLine}
           <form onSubmit={setUp} className="space-y-4">
+            <div>
+              <label htmlFor="code" className="block text-sm font-medium text-gray-700 mb-1">
+                {step.reset ? "Reset code" : "Setup code"}
+              </label>
+              <input
+                id="code"
+                type="text"
+                autoComplete="one-time-code"
+                autoCapitalize="characters"
+                spellCheck={false}
+                aria-describedby="code-hint"
+                placeholder="XXXX-XXXX"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                className={`${inputClass} font-mono tracking-wider`}
+                required
+              />
+              <p id="code-hint" className="text-xs text-gray-500 mt-1">
+                Your OpenBook administrator gave you this code. Don&apos;t have it? Ask them for it.
+              </p>
+            </div>
             <div>
               <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-1">
                 Your name
@@ -252,7 +324,7 @@ export default function LoginPage() {
             </div>
             {errorText}
             <button type="submit" disabled={busy} className={buttonClass}>
-              {busy ? "Setting up..." : "Finish and sign in"}
+              {busy ? "Saving..." : "Finish and sign in"}
             </button>
           </form>
         </>

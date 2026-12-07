@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { isValidEmail, normalizeEmail } from "@/lib/auth-core";
 import { findPerson, serializePerson } from "@/lib/people";
+import { generateSetupCode } from "@/lib/setup-code";
 
 /** Everyone on the list, admins first. */
 export async function GET() {
@@ -26,7 +27,10 @@ export async function GET() {
   });
 }
 
-/** Adds an email to the list. The person sets up their account at sign-in. */
+/**
+ * Adds an email to the list and returns a one-time setup code for the admin
+ * to give that person. The code is shown only in this response.
+ */
 export async function POST(request: Request) {
   const admin = await requireAdmin();
   if (admin instanceof NextResponse) return admin;
@@ -69,13 +73,18 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: `${email} is already on the list.` }, { status: 409 });
   }
 
+  const { code, ...codeFields } = generateSetupCode();
   const person =
     role === "admin"
-      ? serializePerson({ role, department: null, ...(await prisma.adminUser.create({ data: { email } })) })
+      ? serializePerson({
+          role,
+          department: null,
+          ...(await prisma.adminUser.create({ data: { email, ...codeFields } })),
+        })
       : serializePerson({
           role,
-          ...(await prisma.staffUser.create({ data: { email, department, townId: town.id } })),
+          ...(await prisma.staffUser.create({ data: { email, department, townId: town.id, ...codeFields } })),
         });
 
-  return NextResponse.json({ person }, { status: 201 });
+  return NextResponse.json({ person, setupCode: code }, { status: 201 });
 }

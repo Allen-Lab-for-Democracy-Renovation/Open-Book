@@ -159,7 +159,7 @@ On your own server, these go in `.env`. On Vercel, Railway, or Render, add them 
 | `DIRECT_URL` | No | The direct connection string, if your provider gave you a pooled/direct pair. Used to update the database tables. |
 | `OPENBOOK_ADMIN_EMAIL` | No | If set, only this email can create the first admin account. |
 
-OpenBook doesn't send email. Admins add people by email on the **Users** tab, and each person sets their own password the first time they sign in.
+OpenBook doesn't send email. Admins add people by email on the **Users** tab and give each one a one-time setup code; the person uses it to set their own password the first time they sign in.
 
 ---
 
@@ -169,7 +169,7 @@ As soon as your site is live with HTTPS, go to `https://budget.yourtown.gov/admi
 
 The first person to register becomes the administrator. After that, the page is locked; admins add everyone else on the **Users** tab.
 
-If the only admin ever forgets their password, run this from the project folder with the site's `DATABASE_URL` set. They then sign in with their email and choose a new password:
+If the only admin ever forgets their password, run this from the project folder with the site's `DATABASE_URL` set. It prints a one-time reset code; they enter it after **Forgot password?** on the sign-in page and choose a new password:
 
 ```bash
 npm run reset-password -- finance@yourtown.gov

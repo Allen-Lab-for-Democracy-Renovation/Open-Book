@@ -48,6 +48,8 @@ test("people are pending until they set a password", async () => {
     email: "a@town.gov",
     name: null,
     department: null,
+    setupCodeHash: "h",
+    setupCodeExpiresAt: new Date(Date.now() + 60_000),
     createdAt: new Date(),
   };
 
@@ -55,4 +57,26 @@ test("people are pending until they set a password", async () => {
   assert.equal(serializePerson({ ...base, passwordHash: null, joinedAt: null }).status, "pending");
   assert.equal(serializePerson({ ...base, passwordHash: null, joinedAt: new Date() }).status, "reset");
   assert.equal(serializePerson({ ...base, passwordHash: "s:h", joinedAt: new Date() }).status, "active");
+
+  // The admin sees when a pending person's code expires, or null once it has.
+  assert.notEqual(serializePerson({ ...base, passwordHash: null, joinedAt: null }).codeExpiresAt, null);
+  const expired = { ...base, passwordHash: null, joinedAt: null, setupCodeExpiresAt: new Date(0) };
+  assert.equal(serializePerson(expired).codeExpiresAt, null);
+  assert.equal("setupCodeHash" in serializePerson(expired), false);
+});
+
+test("setup codes are readable, single-format and checked against their hash and expiry", async () => {
+  const { generateSetupCode, setupCodeMatches, normalizeSetupCode } = await import("./setup-code");
+  const { code, setupCodeHash, setupCodeExpiresAt } = generateSetupCode();
+  assert.match(code, /^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/);
+  assert.notEqual(generateSetupCode().code, code);
+  const stored = { setupCodeHash, setupCodeExpiresAt };
+
+  assert.equal(setupCodeMatches(code, stored), true);
+  assert.equal(setupCodeMatches(` ${code.toLowerCase().replace("-", " ")} `, stored), true);
+  assert.equal(setupCodeMatches("AAAA-AAAA", stored), false);
+  assert.equal(setupCodeMatches("", stored), false);
+  assert.equal(setupCodeMatches(code, { setupCodeHash, setupCodeExpiresAt: new Date(0) }), false);
+  assert.equal(setupCodeMatches(code, { setupCodeHash: null, setupCodeExpiresAt: null }), false);
+  assert.equal(normalizeSetupCode("k7mq-42tp"), "K7MQ42TP");
 });

@@ -16,10 +16,10 @@ The staff portal is internal. Your requests, their amounts, and the finance offi
 
 ## Account setup
 
-Your finance office has to add your work email to OpenBook first; you can't create an account on your own. Ask them if you haven't been added.
+Your finance office has to add your work email to OpenBook first and give you a one-time **setup code** (like `K7MQ-42TP`); you can't create an account on your own. Ask them if you don't have one.
 
 1. Go to `https://budget.yourtown.gov/login` (use your town's address), enter your work email, and click **Continue**.
-2. The first time, enter your **full name**, your **department** (e.g. Public Works), and a **password** (at least 12 characters; a short phrase works well).
+2. The first time, enter your **setup code**, your **full name**, your **department** (e.g. Public Works), and a **password** (at least 12 characters; a short phrase works well).
 3. Click **Finish and sign in**. You're taken to your dashboard.
 
 If the page says **Not on the list yet**, your email hasn't been added. Ask your finance office to add it.
@@ -30,7 +30,7 @@ If the page says **Not on the list yet**, your email hasn't been added. Ask your
 
 Go to `https://budget.yourtown.gov/login` (use your town's address), enter your email, then your password. Bookmark the page; the public budget portal doesn't link to it.
 
-Forgot your password? Ask your finance office to reset it, then sign in with your email and choose a new one.
+Forgot your password? Click **Forgot password?** on the sign-in page. Ask your finance office to reset your password; they'll give you a **reset code**. Then click **I have my reset code**, enter it, and choose a new password.
 
 ---
 

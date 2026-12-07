@@ -99,6 +99,6 @@ Your IT contact sets up the address. The portal is public, and residents don't n
 
 1. **Ask your IT contact to set it up** using the [Guide for IT Departments](Guide-for-IT-Departments). They'll give you a web address and an admin login.
 2. **Have whoever manages the budget data set up the portal** using the [Guide for Finance Staff](Guide-for-Finance-Staff). The first upload takes 15–30 minutes, and adding explanations and documents takes another 30–60.
-3. **(Optional) Add department heads** on the **Users** tab so they can submit capital requests, and send them the [Guide for Department Staff](Guide-for-Department-Staff).
+3. **(Optional) Add department heads** on the **Users** tab so they can submit capital requests. Give each one the setup code OpenBook shows, and send them the [Guide for Department Staff](Guide-for-Department-Staff).
 
 **Questions or problems?** [Open a GitHub issue](https://github.com/Allen-Lab-for-Democracy-Renovation/Open-Book/issues/new), or email Sarah Hubbard at [sarah_hubbard@hks.harvard.edu](mailto:sarah_hubbard@hks.harvard.edu). She's also the person to contact if you'd like to talk about using OpenBook in your town.

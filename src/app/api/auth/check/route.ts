@@ -23,6 +23,8 @@ export async function POST(request: Request) {
   if (isPending(person)) {
     return NextResponse.json({
       status: "setup",
+      // true when an admin reset their password, false the first time
+      reset: person.joinedAt !== null,
       role: person.role,
       name: person.name,
       department: person.department,

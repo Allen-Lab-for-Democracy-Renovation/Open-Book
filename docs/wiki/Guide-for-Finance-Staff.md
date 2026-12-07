@@ -172,10 +172,10 @@ OpenBook doesn't receive resident questions. Residents email the contact address
 
 Skip this section if your town doesn't use the staff portal. Everything here is internal: residents never see requests, amounts, notes, or statuses. This is separate from the public **Capital** page, which shows only the capital projects you upload in Step 2.
 
-**Add staff (Users tab).** Enter a staff member's email, choose **Staff**, and click **Add to list**. They show as **Pending** until they sign in at `/login` with that email and choose their name and password; then they show as **On platform**. OpenBook doesn't send email, so tell them yourself. Add admins the same way with **Admin**. From the same tab you can:
+**Add staff (Users tab).** Enter a staff member's email, choose **Staff**, and click **Add to list**. OpenBook shows you a one-time **setup code**; give it to them yourself (in person, by phone or by message), because OpenBook doesn't send email. They sign in at `/login` with their email and the code, choose their name and password, and change from **Pending** to **On platform**. Codes expire after 7 days; **New code** replaces a lost or expired one. Add admins the same way with **Admin**. From the same tab you can:
 
 - **Restrict** the list to certain email domains (e.g. `yourtown.gov`) under **Allowed email domains**.
-- **Reset password:** signs them out; next time they sign in with their email, they choose a new password.
+- **Reset password:** signs them out and gives you a **reset code** for them. They click **Forgot password?** on the sign-in page and use the code to choose a new password.
 - **Remove** someone. Their past requests remain, marked "Removed user."
 
 Point new staff to the [Guide for Department Staff](Guide-for-Department-Staff).
@@ -199,7 +199,7 @@ Keep previous years' data. With more than one year uploaded, the portal shows ye
 
 ## Handing over the admin role
 
-When you leave the role, add your successor's email as an **Admin** on the **Users** tab. Once they've signed in and show as **On platform**, click **Remove me** next to your name. All portal data is kept, and OpenBook always keeps at least one admin who has signed in.
+When you leave the role, add your successor's email as an **Admin** on the **Users** tab and give them the setup code. Once they've signed in and show as **On platform**, click **Remove me** next to your name. All portal data is kept, and OpenBook always keeps at least one admin who has signed in.
 
 ---
 

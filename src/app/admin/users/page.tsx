@@ -106,10 +106,10 @@ export default function UsersPage() {
           body: JSON.stringify({ email, role, department: role === "staff" ? department : undefined }),
         }),
       async () => {
+        await load();
         notify(`Added ${email.trim().toLowerCase()}. Tell them to sign in at this site with that email to set up their account.`);
         setEmail("");
         setDepartment("");
-        await load();
       }
     );
     setAdding(false);
@@ -126,8 +126,8 @@ export default function UsersPage() {
       person.id,
       () => fetch(`/api/people/${person.role}/${person.id}/reset`, { method: "POST" }),
       async () => {
-        notify(`Password reset. Tell ${person.name || person.email} to sign in with their email to choose a new one.`);
         await load();
+        notify(`Password reset. Tell ${person.name || person.email} to sign in with their email to choose a new one.`);
       }
     );
   };
@@ -148,8 +148,8 @@ export default function UsersPage() {
           window.location.assign("/login");
           return;
         }
-        notify(`Removed ${person.email}.`);
         await load();
+        notify(`Removed ${person.email}.`);
       }
     );
   };
@@ -180,6 +180,12 @@ export default function UsersPage() {
     : [];
   const pendingCount = people.filter((p) => p.status !== "active").length;
   const activeAdmins = people.filter((p) => p.role === "admin" && p.status === "active").length;
+
+  const describe = (person: PersonSummary): PersonView => ({
+    self: person.role === "admin" && person.id === currentUserId,
+    lastActiveAdmin: person.role === "admin" && person.status === "active" && activeAdmins <= 1,
+    label: person.name || person.email,
+  });
 
   if (loading) return <p className="text-gray-500">Loading...</p>;
 
@@ -273,7 +279,32 @@ export default function UsersPage() {
         <h2 id="people-heading" className="text-sm font-semibold text-gray-700 mb-3">
           People
         </h2>
-        <div className="bg-white border border-gray-200 rounded-lg overflow-x-auto">
+
+        {/* Phones: one card per person. */}
+        <ul className="sm:hidden space-y-2">
+          {people.map((person) => {
+            const view = describe(person);
+            return (
+              <li key={`${person.role}-${person.id}`} className="bg-white border border-gray-200 rounded-lg p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <PersonName person={person} self={view.self} />
+                  <StatusBadge status={person.status} />
+                </div>
+                <p className="text-xs text-gray-500 mt-2">
+                  {person.role === "admin" ? "Admin" : "Staff"} · Added{" "}
+                  {new Date(person.createdAt).toLocaleDateString()}
+                </p>
+                <div className="flex gap-4 mt-3 text-sm">
+                  <PersonActions view={view} person={person} busy={busy} onReset={resetPassword} onRemove={remove} />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+
+        {/* Wider screens: a table. "relative" keeps screen-reader-only text
+            inside the scroll area so it can't widen the page. */}
+        <div className="hidden sm:block relative bg-white border border-gray-200 rounded-lg overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-gray-200 bg-gray-50 text-left">
@@ -288,56 +319,21 @@ export default function UsersPage() {
             </thead>
             <tbody>
               {people.map((person) => {
-                const self = person.role === "admin" && person.id === currentUserId;
-                const lastActiveAdmin = person.role === "admin" && person.status === "active" && activeAdmins <= 1;
-                const status = STATUS[person.status];
-                const label = person.name || person.email;
+                const view = describe(person);
                 return (
                   <tr key={`${person.role}-${person.id}`} className="border-b border-gray-100 last:border-0">
                     <td className="px-4 py-3">
-                      <div className="font-medium text-gray-900">
-                        {person.name || <span className="text-gray-400 font-normal">No name yet</span>}
-                        {self && <span className="text-gray-400 font-normal"> (you)</span>}
-                      </div>
-                      <div className="text-gray-600 break-all">{person.email}</div>
-                      {person.department && <div className="text-xs text-gray-500">{person.department}</div>}
+                      <PersonName person={person} self={view.self} />
                     </td>
                     <td className="px-4 py-3 text-gray-700">{person.role === "admin" ? "Admin" : "Staff"}</td>
                     <td className="px-4 py-3">
-                      <span
-                        className={`inline-block px-2 py-0.5 rounded-full border text-xs font-medium ${status.className}`}
-                        title={status.help}
-                      >
-                        {status.label}
-                      </span>
-                      <span className="sr-only">: {status.help}</span>
+                      <StatusBadge status={person.status} />
                     </td>
                     <td className="px-4 py-3 text-gray-500 whitespace-nowrap">
                       {new Date(person.createdAt).toLocaleDateString()}
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap space-x-3">
-                      {person.status === "active" && !self && (
-                        <button
-                          onClick={() => resetPassword(person)}
-                          disabled={busy === person.id}
-                          className="text-blue-600 hover:text-blue-800 disabled:opacity-50"
-                          aria-label={`Reset password for ${label}`}
-                        >
-                          Reset password
-                        </button>
-                      )}
-                      {lastActiveAdmin ? (
-                        <span className="text-xs text-gray-400">Only admin</span>
-                      ) : (
-                        <button
-                          onClick={() => remove(person)}
-                          disabled={busy === person.id}
-                          className="text-red-600 hover:text-red-800 disabled:opacity-50"
-                          aria-label={self ? "Remove yourself" : `Remove ${label}`}
-                        >
-                          {self ? "Remove me" : "Remove"}
-                        </button>
-                      )}
+                      <PersonActions view={view} person={person} busy={busy} onReset={resetPassword} onRemove={remove} />
                     </td>
                   </tr>
                 );
@@ -404,5 +400,80 @@ export default function UsersPage() {
         )}
       </section>
     </div>
+  );
+}
+
+interface PersonView {
+  self: boolean;
+  lastActiveAdmin: boolean;
+  label: string;
+}
+
+function PersonName({ person, self }: { person: PersonSummary; self: boolean }) {
+  return (
+    <div className="min-w-0">
+      <div className="font-medium text-gray-900">
+        {person.name || <span className="text-gray-400 font-normal">No name yet</span>}
+        {self && <span className="text-gray-400 font-normal"> (you)</span>}
+      </div>
+      <div className="text-gray-600 break-words">{person.email}</div>
+      {person.department && <div className="text-xs text-gray-500">{person.department}</div>}
+    </div>
+  );
+}
+
+function StatusBadge({ status }: { status: PersonSummary["status"] }) {
+  const s = STATUS[status];
+  return (
+    <span className="shrink-0">
+      <span
+        className={`inline-block px-2 py-0.5 rounded-full border text-xs font-medium whitespace-nowrap ${s.className}`}
+        title={s.help}
+      >
+        {s.label}
+      </span>
+      <span className="sr-only">: {s.help}</span>
+    </span>
+  );
+}
+
+function PersonActions({
+  view,
+  person,
+  busy,
+  onReset,
+  onRemove,
+}: {
+  view: PersonView;
+  person: PersonSummary;
+  busy: string | null;
+  onReset: (p: PersonSummary) => void;
+  onRemove: (p: PersonSummary) => void;
+}) {
+  return (
+    <>
+      {person.status === "active" && !view.self && (
+        <button
+          onClick={() => onReset(person)}
+          disabled={busy === person.id}
+          className="text-blue-600 hover:text-blue-800 disabled:opacity-50"
+          aria-label={`Reset password for ${view.label}`}
+        >
+          Reset password
+        </button>
+      )}
+      {view.lastActiveAdmin ? (
+        <span className="text-xs text-gray-400">Only admin</span>
+      ) : (
+        <button
+          onClick={() => onRemove(person)}
+          disabled={busy === person.id}
+          className="text-red-600 hover:text-red-800 disabled:opacity-50"
+          aria-label={view.self ? "Remove yourself" : `Remove ${view.label}`}
+        >
+          {view.self ? "Remove me" : "Remove"}
+        </button>
+      )}
+    </>
   );
 }

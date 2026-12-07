@@ -25,7 +25,7 @@ Edit `.env` and set `DATABASE_URL` to your Postgres connection string. If your p
 npm run dev
 ```
 
-Visit `http://localhost:3000/admin/register` to create the first admin account. The first account becomes the admin; after that, registration is locked unless an admin is logged in.
+Visit `http://localhost:3000/admin/register` to create the first admin account. You're signed in straight away, and registration closes. Everyone else is added by email under **Users** in the admin panel and sets up their account at `/login`.
 
 ## Vercel Deployment
 
@@ -38,6 +38,7 @@ Visit `http://localhost:3000/admin/register` to create the first admin account. 
 | -------------- | -------- | --------------------------------------------------------------------------- |
 | `DATABASE_URL` | Yes      | Postgres connection string used by the running app                          |
 | `DIRECT_URL`   | No       | Direct Postgres connection string for migrations when using pooled databases |
+| `OPENBOOK_ADMIN_EMAIL` | No | Only this address may register the first admin |
 
 5. Click **Deploy**.
 6. Visit `https://your-vercel-url/admin/register` and create the first admin account.

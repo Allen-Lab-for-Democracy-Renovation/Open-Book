@@ -17,7 +17,7 @@ The first setup takes about an hour. After that, the yearly update takes about 2
 - [Step 7: FAQs](#step-7-faqs)
 - [Capital requests](#capital-requests)
 - [Annual updates](#annual-updates)
-- [Account transfer](#account-transfer)
+- [Handing over the admin role](#handing-over-the-admin-role)
 - [Best practices](#best-practices)
 - [Support](#support)
 
@@ -27,7 +27,7 @@ The first setup takes about an hour. After that, the yearly update takes about 2
 
 You need:
 
-- **Your admin login** from your IT contact: an address like `https://budget.yourtown.gov/admin/login`, plus an email and password. Bookmark the address.
+- **Your admin login** from your IT contact: an address like `https://budget.yourtown.gov/login`, plus an email and password. Bookmark the address.
 - **Your budget data as CSV or Excel files**, exported from your accounting system. If it opens in Excel, it will work.
 
 ---
@@ -44,9 +44,8 @@ After you sign in, tabs run across the top of every page:
 | **Tooltips** | Write plain-language explanations of budget items |
 | **Documents** | Add links and PDFs |
 | **FAQs** | Write questions and answers for residents |
-| **Users** | Invite department staff *(internal)* |
+| **Users** | Add admins and department staff *(internal)* |
 | **Requests** | Review staff capital requests *(internal)* |
-| **Transfer** | Hand your admin account to someone else *(internal)* |
 | **Preview** | Open your public portal in a new tab |
 
 Residents never see anything in the *internal* tabs. Everything else appears on the public portal.
@@ -173,11 +172,11 @@ OpenBook doesn't receive resident questions. Residents email the contact address
 
 Skip this section if your town doesn't use the staff portal. Everything here is internal: residents never see requests, amounts, notes, or statuses. This is separate from the public **Capital** page, which shows only the capital projects you upload in Step 2.
 
-**Invite staff (Users tab).** Enter a staff member's email and click **Create Invite**. A single-use link is copied to your clipboard; send it to them yourself, because OpenBook doesn't email it. From the same tab you can:
+**Add staff (Users tab).** Enter a staff member's email, choose **Staff**, and click **Add to list**. They show as **Pending** until they sign in at `/login` with that email and choose their name and password; then they show as **On platform**. OpenBook doesn't send email, so tell them yourself. Add admins the same way with **Admin**. From the same tab you can:
 
-- **Restrict invites** to certain email domains (e.g. `yourtown.gov`) under **Allowed Email Domains**.
-- **Reset Password:** copies a single-use reset link for you to send.
-- **Remove** an account. Their past requests remain, marked "Removed user."
+- **Restrict** the list to certain email domains (e.g. `yourtown.gov`) under **Allowed email domains**.
+- **Reset password:** signs them out; next time they sign in with their email, they choose a new password.
+- **Remove** someone. Their past requests remain, marked "Removed user."
 
 Point new staff to the [Guide for Department Staff](Guide-for-Department-Staff).
 
@@ -198,9 +197,9 @@ Keep previous years' data. With more than one year uploaded, the portal shows ye
 
 ---
 
-## Account transfer
+## Handing over the admin role
 
-When you leave the role, go to **Transfer**. Enter the new person's name, email, and a password (at least 8 characters), then click **Transfer Account** and confirm. This creates their account and permanently deletes yours, while keeping all portal data. Give them the password securely; OpenBook has no option to change it later.
+When you leave the role, add your successor's email as an **Admin** on the **Users** tab. Once they've signed in and show as **On platform**, click **Remove me** next to your name. All portal data is kept, and OpenBook always keeps at least one admin who has signed in.
 
 ---
 

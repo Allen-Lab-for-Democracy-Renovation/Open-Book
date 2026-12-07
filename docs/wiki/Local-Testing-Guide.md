@@ -99,7 +99,7 @@ This also creates the database tables, so there's no separate setup command. Whe
 
 ## Step 5: Create an admin account
 
-Go to <http://localhost:3000/admin/register> and enter a name, an email, and a password of at least 8 characters. The first person to register becomes the admin and is signed in immediately.
+Go to <http://localhost:3000/admin/register> and enter a name, an email, and a password of at least 12 characters. The first person to register becomes the admin and is signed in immediately. Sign in later at <http://localhost:3000/login>.
 
 From here, the [Guide for Finance Staff](Guide-for-Finance-Staff) covers everything in the admin panel.
 

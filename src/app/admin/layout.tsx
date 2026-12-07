@@ -26,7 +26,6 @@ export default async function AdminLayout({
     { href: "/admin/faqs", label: "FAQs" },
     { href: "/admin/users", label: "Users" },
     { href: "/admin/requests", label: "Requests" },
-    { href: "/admin/transfer", label: "Transfer" },
   ];
 
   return (

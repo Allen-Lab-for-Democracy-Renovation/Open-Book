@@ -15,7 +15,6 @@ model Town {
   primaryColor String   @default("#1e40af")
   contactEmail String?
   aboutText    String?
-  inviteCode      String   @default("")
   allowedDomains  String   @default("")
   published       Boolean  @default(false)
   createdAt    DateTime @default(now())
@@ -29,24 +28,28 @@ model Town {
   supportingLinks  SupportingLink[]
   pdfDocuments     PdfDocument[]
   staffUsers       StaffUser[]
-  staffInvites     StaffInvite[]
   capitalRequests  CapitalRequest[]
   faqEntries       FaqEntry[]
 }
 
+// People are added by an admin with just an email (stored lowercased). Until
+// they sign in for the first time and choose a name and password, name and
+// passwordHash are null and they show as "Pending" on the Users page. Resetting
+// someone's password clears passwordHash so they choose a new one at next
+// sign-in.
 model AdminUser {
-  id                String   @id @default(cuid())
-  email             String   @unique
-  passwordHash      String
-  name              String
-  emailVerified     Boolean  @default(false)
-  verificationToken String?
-  createdAt         DateTime @default(now())
-  sessions          Session[]
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String?
+  name         String?
+  joinedAt     DateTime? // first completed setup
+  createdAt    DateTime  @default(now())
+  sessions     Session[]
 }
 
 model Session {
   id        String   @id @default(cuid())
+  // SHA-256 of the cookie value. The raw token only ever lives in the cookie.
   token     String   @unique
   userId    String
   user      AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -171,37 +174,33 @@ model PdfDocument {
   @@index([townId])
 }
 
+// Same lifecycle as AdminUser.
 model StaffUser {
-  id                String   @id @default(cuid())
-  townId            String
-  town              Town     @relation(fields: [townId], references: [id], onDelete: Cascade)
-  email             String   @unique
-  passwordHash      String
-  name              String
-  department        String?
-  emailVerified     Boolean  @default(false)
-  verificationToken String?
-  resetToken        String?  @unique
-  createdAt         DateTime @default(now())
+  id           String    @id @default(cuid())
+  townId       String
+  town         Town      @relation(fields: [townId], references: [id], onDelete: Cascade)
+  email        String    @unique
+  passwordHash String?
+  name         String?
+  department   String?
+  joinedAt     DateTime?
+  createdAt    DateTime  @default(now())
 
   sessions        StaffSession[]
   capitalRequests CapitalRequest[]
 }
 
-model StaffInvite {
-  id        String   @id @default(cuid())
-  townId    String
-  town      Town     @relation(fields: [townId], references: [id], onDelete: Cascade)
-  email     String
-  token     String   @unique
-  used      Boolean  @default(false)
-  createdAt DateTime @default(now())
-
-  @@index([townId])
+// Fixed-window counters for the sign-in endpoints. Stored in the database so
+// limits hold across serverless instances.
+model RateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime
 }
 
 model StaffSession {
   id        String    @id @default(cuid())
+  // SHA-256 of the cookie value, as for Session.
   token     String    @unique
   userId    String
   user      StaffUser @relation(fields: [userId], references: [id], onDelete: Cascade)

@@ -30,7 +30,7 @@ export default function StaffHistoryPage() {
         // Fetch current user info first to get staffUserId
         const meRes = await fetch("/api/staff/auth/me");
         if (!meRes.ok) {
-          window.location.href = "/staff/login";
+          window.location.href = "/login";
           return;
         }
         const me = await meRes.json();

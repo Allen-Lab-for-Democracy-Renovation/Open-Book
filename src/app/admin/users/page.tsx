@@ -1,311 +1,367 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import HelpBox from "@/components/admin/HelpBox";
-
-interface StaffUser {
-  id: string;
-  email: string;
-  name: string;
-  department: string | null;
-  emailVerified: boolean;
-  createdAt: string;
-}
-
-interface Invite {
-  id: string;
-  email: string;
-  token: string;
-  used: boolean;
-  createdAt: string;
-}
+import type { PersonSummary } from "@/lib/people";
 
 interface Town {
   id: string;
-  name: string;
-  slug: string;
   allowedDomains: string;
 }
 
+const STATUS: Record<PersonSummary["status"], { label: string; className: string; help: string }> = {
+  pending: {
+    label: "Pending",
+    className: "bg-amber-50 text-amber-800 border-amber-200",
+    help: "Added, but hasn't signed in yet",
+  },
+  reset: {
+    label: "Password reset",
+    className: "bg-amber-50 text-amber-800 border-amber-200",
+    help: "Will choose a new password at next sign-in",
+  },
+  active: {
+    label: "On platform",
+    className: "bg-emerald-50 text-emerald-800 border-emerald-200",
+    help: "Has signed in and set up their account",
+  },
+};
+
 export default function UsersPage() {
-  const [users, setUsers] = useState<StaffUser[]>([]);
-  const [invites, setInvites] = useState<Invite[]>([]);
+  const [people, setPeople] = useState<PersonSummary[]>([]);
+  const [currentUserId, setCurrentUserId] = useState("");
   const [town, setTown] = useState<Town | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
 
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [inviting, setInviting] = useState(false);
-  const [copiedToken, setCopiedToken] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<string | null>(null);
-  const [resetting, setResetting] = useState<string | null>(null);
-  const [copiedResetLink, setCopiedResetLink] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<"staff" | "admin">("staff");
+  const [department, setDepartment] = useState("");
+  const [adding, setAdding] = useState(false);
 
-  const [showDomainForm, setShowDomainForm] = useState(false);
+  const [editingDomains, setEditingDomains] = useState(false);
   const [domains, setDomains] = useState("");
   const [savingDomains, setSavingDomains] = useState(false);
 
-  async function loadData() {
+  async function load() {
     try {
-      const [usersRes, invitesRes, townsRes] = await Promise.all([
-        fetch("/api/staff/users"),
-        fetch("/api/staff/invites"),
-        fetch("/api/towns"),
-      ]);
-      if (usersRes.ok) setUsers(await usersRes.json());
-      if (invitesRes.ok) setInvites(await invitesRes.json());
+      const [peopleRes, townsRes] = await Promise.all([fetch("/api/people"), fetch("/api/towns")]);
+      if (peopleRes.ok) {
+        const data = await peopleRes.json();
+        setPeople(data.people);
+        setCurrentUserId(data.currentUserId);
+      }
       const towns = await townsRes.json();
       if (towns.length > 0) {
         setTown(towns[0]);
         setDomains(towns[0].allowedDomains || "");
       }
     } catch {
-      setError("Failed to load data");
+      setError("Couldn't load the list. Refresh to try again.");
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    loadData();
+    load();
   }, []);
 
-  const handleInvite = async (e: React.FormEvent) => {
+  const notify = (message: string) => {
+    setError("");
+    setSuccess(message);
+    setTimeout(() => setSuccess(""), 5000);
+  };
+
+  async function act(key: string, request: () => Promise<Response>, done: (data: Record<string, unknown>) => void) {
+    setBusy(key);
+    setError("");
+    setSuccess("");
+    try {
+      const res = await request();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || "Something went wrong.");
+        return;
+      }
+      done(data);
+    } catch {
+      setError("Something went wrong.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const addPerson = async (e: React.FormEvent) => {
     e.preventDefault();
-    setInviting(true);
-    setError("");
-    setSuccess("");
-
-    try {
-      const res = await fetch("/api/staff/invites", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: inviteEmail }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        setError(data.error || "Failed to create invite");
-        return;
+    setAdding(true);
+    await act(
+      "add",
+      () =>
+        fetch("/api/people", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, role, department: role === "staff" ? department : undefined }),
+        }),
+      async () => {
+        notify(`Added ${email.trim().toLowerCase()}. Tell them to sign in at this site with that email to set up their account.`);
+        setEmail("");
+        setDepartment("");
+        await load();
       }
-
-      setInviteEmail("");
-      await loadData();
-      setCopiedToken(data.token);
-      const link = `${window.location.origin}/staff/join?token=${data.token}`;
-      try {
-        await navigator.clipboard.writeText(link);
-        setSuccess(`Invite link for ${data.email} copied to clipboard`);
-      } catch {
-        setSuccess(`Invite created for ${data.email}`);
-      }
-      setTimeout(() => setSuccess(""), 5000);
-    } catch {
-      setError("Failed to create invite");
-    } finally {
-      setInviting(false);
-    }
+    );
+    setAdding(false);
   };
 
-  const handleCopyLink = async (token: string) => {
-    const link = `${window.location.origin}/staff/join?token=${token}`;
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopiedToken(token);
-      setTimeout(() => setCopiedToken(null), 2000);
-    } catch {
-      // fallback
-    }
-  };
-
-  const handleDeleteUser = async (user: StaffUser) => {
-    if (!confirm(`Remove ${user.name} (${user.email})? They will lose access to the staff portal.`))
+  const resetPassword = (person: PersonSummary) => {
+    if (
+      !confirm(
+        `Reset the password for ${person.name || person.email}? They'll be signed out, and the next time they sign in with ${person.email} they'll choose a new password.`
+      )
+    )
       return;
-    setDeleting(user.id);
-    setError("");
-
-    try {
-      const res = await fetch(`/api/staff/users/${user.id}`, { method: "DELETE" });
-      if (!res.ok) {
-        const data = await res.json();
-        setError(data.error || "Failed to remove user");
-        return;
+    act(
+      person.id,
+      () => fetch(`/api/people/${person.role}/${person.id}/reset`, { method: "POST" }),
+      async () => {
+        notify(`Password reset. Tell ${person.name || person.email} to sign in with their email to choose a new one.`);
+        await load();
       }
-      await loadData();
-    } catch {
-      setError("Failed to remove user");
-    } finally {
-      setDeleting(null);
-    }
+    );
   };
 
-  const handleResetPassword = async (user: StaffUser) => {
-    setResetting(user.id);
-    setError("");
-    setSuccess("");
-
-    try {
-      const res = await fetch(`/api/staff/users/${user.id}/reset`, { method: "POST" });
-      const data = await res.json();
-
-      if (!res.ok) {
-        setError(data.error || "Failed to create reset link");
-        return;
+  const remove = (person: PersonSummary) => {
+    const self = person.id === currentUserId && person.role === "admin";
+    const message = self
+      ? "Remove yourself? You'll be signed out and lose access unless another admin adds you again."
+      : `Remove ${person.name || person.email}? They'll lose access to OpenBook.${
+          person.role === "staff" ? " Capital requests they submitted stay on record." : ""
+        }`;
+    if (!confirm(message)) return;
+    act(
+      person.id,
+      () => fetch(`/api/people/${person.role}/${person.id}`, { method: "DELETE" }),
+      async (data) => {
+        if (data.self) {
+          window.location.assign("/login");
+          return;
+        }
+        notify(`Removed ${person.email}.`);
+        await load();
       }
-
-      const link = `${window.location.origin}/staff/reset?token=${data.resetToken}`;
-      setCopiedResetLink(user.id);
-      try {
-        await navigator.clipboard.writeText(link);
-        setSuccess(`Password reset link for ${user.email} copied to clipboard`);
-      } catch {
-        setSuccess(`Reset link created for ${user.email}`);
-      }
-      setTimeout(() => {
-        setSuccess("");
-        setCopiedResetLink(null);
-      }, 5000);
-    } catch {
-      setError("Failed to create reset link");
-    } finally {
-      setResetting(null);
-    }
+    );
   };
 
-  const handleSaveDomains = async (e: React.FormEvent) => {
+  const saveDomains = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!town) return;
     setSavingDomains(true);
-    setError("");
-    setSuccess("");
-
-    try {
-      const res = await fetch(`/api/towns/${town.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ allowedDomains: domains.trim() }),
-      });
-
-      if (!res.ok) {
-        const data = await res.json();
-        setError(data.error || "Failed to save domains");
-        return;
+    await act(
+      "domains",
+      () =>
+        fetch(`/api/towns/${town.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ allowedDomains: domains.trim() }),
+        }),
+      (updated) => {
+        setTown(updated as unknown as Town);
+        setEditingDomains(false);
+        notify("Allowed email domains updated.");
       }
-
-      const updated = await res.json();
-      setTown(updated);
-      setShowDomainForm(false);
-      setSuccess("Allowed email domains updated");
-      setTimeout(() => setSuccess(""), 3000);
-    } catch {
-      setError("Failed to save domains");
-    } finally {
-      setSavingDomains(false);
-    }
+    );
+    setSavingDomains(false);
   };
 
-  const pendingInvites = invites.filter((i) => !i.used);
-  const allowedDomainsList = town?.allowedDomains
+  const domainList = town?.allowedDomains
     ? town.allowedDomains.split(",").map((d) => d.trim()).filter(Boolean)
     : [];
+  const pendingCount = people.filter((p) => p.status !== "active").length;
+  const activeAdmins = people.filter((p) => p.role === "admin" && p.status === "active").length;
 
   if (loading) return <p className="text-gray-500">Loading...</p>;
 
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Staff Users</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Users</h1>
         <p className="text-gray-500 mt-1">
-          {users.length} active staff member{users.length !== 1 ? "s" : ""}
-          {pendingInvites.length > 0 && `, ${pendingInvites.length} pending invite${pendingInvites.length !== 1 ? "s" : ""}`}
+          {people.length} {people.length === 1 ? "person" : "people"}
+          {pendingCount > 0 && `, ${pendingCount} waiting to sign in`}
         </p>
       </div>
 
       <HelpBox variant="info">
         <p>
-          Invite staff by entering their email below. They&apos;ll get a unique
-          link to create their account — copy the link and send it to them
-          however you prefer (email, text, in person). Without the invite
-          link, nobody can register.
-        </p>
-        <p className="mt-2">
-          <strong>Reset Password</strong> works the same way: clicking it
-          creates a new, single-use reset link for that person and copies it
-          to your clipboard. Nothing is emailed automatically — send them the
-          link and they&apos;ll choose a new password.
+          Add the email of anyone who should use OpenBook, as an <strong>admin</strong> (manages
+          the portal) or <strong>staff</strong> (submits capital requests). Then tell them to sign
+          in at this site with that email: the first time, they choose their name and password,
+          and they show as <strong>On platform</strong> here.
         </p>
       </HelpBox>
 
-      {error && <p className="text-sm text-red-600" role="alert">{error}</p>}
-      {success && <p className="text-sm text-emerald-600" role="status">{success}</p>}
-
-      <form onSubmit={handleInvite} className="bg-white border border-gray-200 rounded-lg p-4">
-        <h2 className="text-sm font-semibold mb-3">Invite a staff member</h2>
-        <div className="flex gap-3">
-          <input
-            type="email"
-            value={inviteEmail}
-            onChange={(e) => setInviteEmail(e.target.value)}
-            placeholder="name@townname.gov"
-            className="flex-1 px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            required
-          />
-          <button
-            type="submit"
-            disabled={inviting}
-            className="px-4 py-2 bg-gray-900 text-white rounded-md text-sm font-medium hover:bg-gray-800 disabled:opacity-50 transition-colors whitespace-nowrap"
-          >
-            {inviting ? "Creating..." : "Create Invite"}
-          </button>
-        </div>
-        <p className="text-xs text-gray-500 mt-2">
-          The invite link will be automatically copied to your clipboard.
+      {error && (
+        <p className="text-sm text-red-600" role="alert">
+          {error}
         </p>
-      </form>
-
-      {pendingInvites.length > 0 && (
-        <section>
-          <h2 className="text-sm font-semibold text-gray-700 mb-3">
-            Pending Invites ({pendingInvites.length})
-          </h2>
-          <div className="space-y-2">
-            {pendingInvites.map((invite) => (
-              <div key={invite.id} className="flex items-center justify-between bg-amber-50 border border-amber-100 rounded-lg px-4 py-3">
-                <div>
-                  <span className="text-sm font-medium">{invite.email}</span>
-                  <span className="text-xs text-gray-500 ml-2">
-                    Invited {new Date(invite.createdAt).toLocaleDateString()}
-                  </span>
-                </div>
-                <button
-                  onClick={() => handleCopyLink(invite.token)}
-                  className="px-3 py-1.5 bg-white border border-gray-200 rounded-md text-xs font-medium hover:bg-gray-50 transition-colors"
-                >
-                  {copiedToken === invite.token ? "Copied!" : "Copy Link"}
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
+      )}
+      {success && (
+        <p className="text-sm text-emerald-700" role="status">
+          {success}
+        </p>
       )}
 
-      <section>
+      <form onSubmit={addPerson} className="bg-white border border-gray-200 rounded-lg p-4 space-y-3">
+        <h2 className="text-sm font-semibold">Add a person</h2>
+        <div className="flex flex-col sm:flex-row gap-3">
+          <div className="flex-1">
+            <label htmlFor="add-email" className="sr-only">
+              Email
+            </label>
+            <input
+              id="add-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="name@yourtown.gov"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              required
+            />
+          </div>
+          <div>
+            <label htmlFor="add-role" className="sr-only">
+              Role
+            </label>
+            <select
+              id="add-role"
+              value={role}
+              onChange={(e) => setRole(e.target.value as "staff" | "admin")}
+              className="w-full sm:w-auto px-3 py-2 border border-gray-300 rounded-md text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="staff">Staff</option>
+              <option value="admin">Admin</option>
+            </select>
+          </div>
+        </div>
+        {role === "staff" && (
+          <div>
+            <label htmlFor="add-dept" className="sr-only">
+              Department (optional)
+            </label>
+            <input
+              id="add-dept"
+              type="text"
+              value={department}
+              onChange={(e) => setDepartment(e.target.value)}
+              placeholder="Department (optional), e.g. Public Works"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+        )}
+        <button
+          type="submit"
+          disabled={adding}
+          className="px-4 py-2 bg-gray-900 text-white rounded-md text-sm font-medium hover:bg-gray-800 disabled:opacity-50 transition-colors"
+        >
+          {adding ? "Adding..." : "Add to list"}
+        </button>
+      </form>
+
+      <section aria-labelledby="people-heading">
+        <h2 id="people-heading" className="text-sm font-semibold text-gray-700 mb-3">
+          People
+        </h2>
+        <div className="bg-white border border-gray-200 rounded-lg overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-gray-200 bg-gray-50 text-left">
+                <th scope="col" className="px-4 py-3 font-medium text-gray-600">Person</th>
+                <th scope="col" className="px-4 py-3 font-medium text-gray-600">Role</th>
+                <th scope="col" className="px-4 py-3 font-medium text-gray-600">Status</th>
+                <th scope="col" className="px-4 py-3 font-medium text-gray-600">Added</th>
+                <th scope="col" className="px-4 py-3 font-medium text-gray-600 text-right">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {people.map((person) => {
+                const self = person.role === "admin" && person.id === currentUserId;
+                const lastActiveAdmin = person.role === "admin" && person.status === "active" && activeAdmins <= 1;
+                const status = STATUS[person.status];
+                const label = person.name || person.email;
+                return (
+                  <tr key={`${person.role}-${person.id}`} className="border-b border-gray-100 last:border-0">
+                    <td className="px-4 py-3">
+                      <div className="font-medium text-gray-900">
+                        {person.name || <span className="text-gray-400 font-normal">No name yet</span>}
+                        {self && <span className="text-gray-400 font-normal"> (you)</span>}
+                      </div>
+                      <div className="text-gray-600 break-all">{person.email}</div>
+                      {person.department && <div className="text-xs text-gray-500">{person.department}</div>}
+                    </td>
+                    <td className="px-4 py-3 text-gray-700">{person.role === "admin" ? "Admin" : "Staff"}</td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded-full border text-xs font-medium ${status.className}`}
+                        title={status.help}
+                      >
+                        {status.label}
+                      </span>
+                      <span className="sr-only">: {status.help}</span>
+                    </td>
+                    <td className="px-4 py-3 text-gray-500 whitespace-nowrap">
+                      {new Date(person.createdAt).toLocaleDateString()}
+                    </td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap space-x-3">
+                      {person.status === "active" && !self && (
+                        <button
+                          onClick={() => resetPassword(person)}
+                          disabled={busy === person.id}
+                          className="text-blue-600 hover:text-blue-800 disabled:opacity-50"
+                          aria-label={`Reset password for ${label}`}
+                        >
+                          Reset password
+                        </button>
+                      )}
+                      {lastActiveAdmin ? (
+                        <span className="text-xs text-gray-400">Only admin</span>
+                      ) : (
+                        <button
+                          onClick={() => remove(person)}
+                          disabled={busy === person.id}
+                          className="text-red-600 hover:text-red-800 disabled:opacity-50"
+                          aria-label={self ? "Remove yourself" : `Remove ${label}`}
+                        >
+                          {self ? "Remove me" : "Remove"}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p className="text-xs text-gray-500 mt-2">
+          Leaving the role? Add your replacement as an admin, wait until they&apos;re On platform,
+          then remove yourself.
+        </p>
+      </section>
+
+      <section aria-labelledby="domains-heading">
         <div className="flex items-center justify-between mb-3">
-          <h2 className="text-sm font-semibold text-gray-700">
-            Allowed Email Domains
+          <h2 id="domains-heading" className="text-sm font-semibold text-gray-700">
+            Allowed email domains
           </h2>
-          <button
-            onClick={() => setShowDomainForm(!showDomainForm)}
-            className="text-sm text-blue-600 hover:text-blue-800"
-          >
-            {showDomainForm ? "Cancel" : "Edit"}
+          <button onClick={() => setEditingDomains(!editingDomains)} className="text-sm text-blue-600 hover:text-blue-800">
+            {editingDomains ? "Cancel" : "Edit"}
           </button>
         </div>
-
-        {showDomainForm ? (
-          <form onSubmit={handleSaveDomains} className="bg-white border border-gray-200 rounded-lg p-4 space-y-3">
+        {editingDomains ? (
+          <form onSubmit={saveDomains} className="bg-white border border-gray-200 rounded-lg p-4 space-y-3">
             <div>
               <label htmlFor="domains" className="block text-sm font-medium text-gray-700 mb-1">
                 Allowed domains (comma-separated)
@@ -315,12 +371,12 @@ export default function UsersPage() {
                 type="text"
                 value={domains}
                 onChange={(e) => setDomains(e.target.value)}
-                placeholder="e.g., townname.gov, town.sutton.ma.us"
+                placeholder="e.g., yourtown.gov, town.sutton.ma.us"
+                aria-describedby="domains-help"
                 className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
-              <p className="text-xs text-gray-500 mt-1">
-                Only emails from these domains can be invited.
-                Leave blank to allow any email. Example: <code className="bg-gray-100 px-1 rounded">town.sutton.ma.us, suttonma.gov</code>
+              <p id="domains-help" className="text-xs text-gray-500 mt-1">
+                Only emails from these domains can be added. Leave blank to allow any email.
               </p>
             </div>
             <button
@@ -328,88 +384,25 @@ export default function UsersPage() {
               disabled={savingDomains}
               className="px-4 py-2 bg-gray-900 text-white rounded-md text-sm font-medium hover:bg-gray-800 disabled:opacity-50 transition-colors"
             >
-              {savingDomains ? "Saving..." : "Save Domains"}
+              {savingDomains ? "Saving..." : "Save domains"}
             </button>
           </form>
         ) : (
           <div className="bg-gray-50 rounded-lg p-4">
-            {allowedDomainsList.length > 0 ? (
+            {domainList.length > 0 ? (
               <div className="flex flex-wrap gap-2">
-                {allowedDomainsList.map((d) => (
-                  <span
-                    key={d}
-                    className="inline-block px-2.5 py-1 bg-white border border-gray-200 rounded-md text-sm text-gray-700"
-                  >
+                {domainList.map((d) => (
+                  <span key={d} className="inline-block px-2.5 py-1 bg-white border border-gray-200 rounded-md text-sm text-gray-700">
                     @{d}
                   </span>
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-gray-500">
-                No domain restrictions — any email can be invited.
-              </p>
+              <p className="text-sm text-gray-500">No restrictions: any email can be added.</p>
             )}
           </div>
         )}
       </section>
-
-      {users.length === 0 ? (
-        <div className="bg-gray-50 rounded-lg p-8 text-center">
-          <p className="text-gray-500">No active staff users yet.</p>
-          <p className="text-sm text-gray-400 mt-1">
-            Invite your first staff member using the form above.
-          </p>
-        </div>
-      ) : (
-        <section>
-          <h2 className="text-sm font-semibold text-gray-700 mb-3">
-            Active Users ({users.length})
-          </h2>
-          <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
-            <table className="w-full text-sm" aria-label="Staff users">
-              <thead>
-                <tr className="border-b border-gray-200 bg-gray-50">
-                  <th scope="col" className="px-4 py-3 text-left font-medium text-gray-600">Name</th>
-                  <th scope="col" className="px-4 py-3 text-left font-medium text-gray-600">Email</th>
-                  <th scope="col" className="px-4 py-3 text-left font-medium text-gray-600">Department</th>
-                  <th scope="col" className="px-4 py-3 text-left font-medium text-gray-600">Added</th>
-                  <th scope="col" className="px-4 py-3 text-right font-medium text-gray-600">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {users.map((user) => (
-                  <tr key={user.id} className="border-b border-gray-50 hover:bg-gray-50">
-                    <td className="px-4 py-3 font-medium">{user.name}</td>
-                    <td className="px-4 py-3 text-gray-600">{user.email}</td>
-                    <td className="px-4 py-3 text-gray-500">{user.department || "—"}</td>
-                    <td className="px-4 py-3 text-gray-500">
-                      {new Date(user.createdAt).toLocaleDateString()}
-                    </td>
-                    <td className="px-4 py-3 text-right space-x-3">
-                      <button
-                        onClick={() => handleResetPassword(user)}
-                        disabled={resetting === user.id}
-                        className="text-blue-600 hover:text-blue-800 text-sm disabled:opacity-50"
-                        aria-label={`Reset password for ${user.name}`}
-                      >
-                        {resetting === user.id ? "Creating..." : copiedResetLink === user.id ? "Link Copied!" : "Reset Password"}
-                      </button>
-                      <button
-                        onClick={() => handleDeleteUser(user)}
-                        disabled={deleting === user.id}
-                        className="text-red-600 hover:text-red-800 text-sm disabled:opacity-50"
-                        aria-label={`Remove ${user.name}`}
-                      >
-                        {deleting === user.id ? "Removing..." : "Remove"}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
     </div>
   );
 }

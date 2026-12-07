@@ -7,7 +7,7 @@ export default function StaffLogoutButton() {
 
   const handleLogout = async () => {
     await fetch("/api/staff/auth/logout", { method: "POST" });
-    router.push("/staff/login");
+    router.push("/login");
   };
 
   return (

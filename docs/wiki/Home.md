@@ -32,7 +32,7 @@ How to use the admin panel: uploading budget data, adding tooltips and explanati
 ### I am a department head or town employee submitting capital requests
 → [Guide for Department Staff](Guide-for-Department-Staff)
 
-How to register for the staff portal, submit capital expenditure requests, and track their status. (The staff portal is internal — requests are seen only by the finance office, never by the public.)
+How to sign in to the staff portal for the first time, submit capital expenditure requests, and track their status. (The staff portal is internal — requests are seen only by the finance office, never by the public.)
 
 ---
 
